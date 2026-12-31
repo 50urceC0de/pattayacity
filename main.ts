@@ -216,14 +216,19 @@ function spill(x,y,z,w,h,color,flat=false){
  m.material.color.set(color)
 }
 // Soft contact shadows beneath the bar edges and at the feet of seats.
+const contactDisc=new T.CircleGeometry(.5,40)
 function shadow(x,y,z,w,d,opacity){
- const s=panel(x,y,z,w,d,glow,-Math.PI/2)
- Object.assign(s.material,{transparent:true,depthWrite:false,blending:T.MultiplyBlending,opacity,fog:false})
- s.material.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
-   'outgoingLight = vec3(1.0) - diffuseColor.rgb * opacity;\n#include <opaque_fragment>')
- }
- s.renderOrder=1
+ // Alpha controls coverage only. A black source can only darken the ground.
+ const material=new T.MeshBasicMaterial({
+  color:0x000000,alphaMap:glow,transparent:true,opacity,depthWrite:false,
+  blending:T.NormalBlending,toneMapped:false,fog:false
+ })
+ const disc=new T.Mesh(contactDisc,material)
+ disc.position.set(x,y,z)
+ disc.rotation.x=-Math.PI/2
+ disc.scale.set(w,d,1)
+ disc.renderOrder=1
+ origin.add(disc)
 }
 for(let n=0;n<10;n++){
  for(const x of [-4.18,4.18])shadow(x,.008,4-n*8,1.15,10,.46)
