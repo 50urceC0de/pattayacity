@@ -635,7 +635,6 @@ function reset(){
  release();camera.position.set(0.25,1.61,6.78);camera.rotation.set(-.02,.064,0,'YXZ')
 }
 reset()
-document.querySelector('button')!.onclick=reset
 const canvas=renderer.domElement
 const hint=document.querySelector('footer')!
 let useDrag=!canvas.requestPointerLock
