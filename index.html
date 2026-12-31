@@ -7,4 +7,19 @@
 @media(pointer:fine){#pad{display:none}}@media(pointer:coarse){footer{font-size:0}footer:after{content:'Drag to look';font-size:13px}}
 </style>
 <header><small>PATTAYA CITY</small>SOI 6</header><button>Reset view</button><div id="pad"><i></i></div><footer>WASD to walk　 /　 Drag to look　 /　 Shift to run</footer>
+<script>
+window.addEventListener('error', function (event) {
+  if (!/WebGL context/i.test(event.message || '')) return
+  document.querySelector('#pad').style.display='none'
+  document.querySelector('footer').hidden=true
+  const button=document.querySelector('button')
+  button.textContent='Retry'
+  button.onclick=()=>location.reload()
+  const notice=document.createElement('section')
+  notice.setAttribute('role','alert')
+  notice.style.cssText='max-width:360px;margin:32vh auto 0;padding:24px;font-size:17px;line-height:1.6'
+  notice.textContent='WebGL 2 is unavailable. Enable hardware acceleration or open this street in a WebGL 2 compatible browser, then retry.'
+  document.body.append(notice)
+})
+</script>
 <script type="module" src="./street.js"></script></html>
