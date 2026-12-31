@@ -728,12 +728,6 @@ function venueAt(x,z){
  return venues[row*2+(x>0?1:0)]
 }
 // NPC 01: two game-specific meshes baked from the posed FBX (body and hair).
-const resident=new T.Group()
-resident.name='NPC 01 • VOLT'
-resident.position.set(-1.18,.006,2.76)
-resident.rotation.y=.38
-resident.visible=false
-scene.add(resident)
 async function loadPart(part){
  const response=await fetch('./npc1-'+part+'.dat')
  if(!response.ok)throw Error('NPC asset '+response.status)
@@ -784,6 +778,106 @@ async function loadPart(part){
  mesh.receiveShadow=true
  return mesh
 }
+// NPC 02 shares the atlas and materials but has her own mesh and skeleton.
+function tailor(source,hair){
+ const geometry=source.geometry.clone()
+ const {position,uv,normal}=geometry.attributes
+ const smooth=T.MathUtils.smoothstep
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+  const face=smooth(y,1.485,1.545)
+  const cheek=Math.exp(-(((y-1.59)/.04)**2))
+  position.setXYZ(i,x*(1+face*(.035+.09*cheek)),y-.012*face,z*(1-.052*face))
+ }
+ if(!hair){
+  // Trim only the denim submesh in the packed body. Keep both sneaker meshes.
+  const hem=.689,indices=[],crossing=new Set()
+  const src=geometry.index.array
+  for(let i=0;i<src.length;i+=3){
+   const tri=[src[i],src[i+1],src[i+2]]
+   if(tri.every(j=>j<4500)){
+    if(tri.every(j=>position.getY(j)<hem))continue
+    for(const j of tri)if(position.getY(j)<hem)crossing.add(j)
+   }
+   indices.push(...tri)
+  }
+  for(const j of crossing)position.setY(j,hem)
+  const p=Array.from(position.array),tex=Array.from(uv.array),norm=Array.from(normal.array)
+  // Ankle, calf, knee and thigh rings use a skin swatch from the shared atlas.
+  const profile=[
+   [.064,.092,-.022,.029,.033],[.105,.092,-.025,.03,.035],
+   [.15,.092,-.024,.029,.033],[.215,.094,-.026,.035,.039],
+   [.285,.095,-.029,.043,.047],[.345,.096,-.027,.048,.053],
+   [.395,.096,-.019,.046,.049],[.45,.095,-.008,.041,.044],
+   [.485,.094,.001,.043,.047],[.52,.092,.008,.046,.049],
+   [.56,.092,.009,.048,.051],[.61,.091,.009,.054,.057],
+   [.664,.09,.01,.059,.061],[.714,.089,.01,.062,.065]]
+  function rings(side,rows,denim){
+   const base=p.length/3,N=24
+   rows.forEach(([y,cx,cz,rx,rz],row)=>{
+    for(let k=0;k<=N;k++){
+     const a=k/N*Math.PI*2,s=Math.sin(a),c=Math.cos(a)
+     p.push(side*cx+rx*s,y,cz+rz*c)
+     norm.push(s,0,c)
+     tex.push(denim ? .3+.04*s:.776+.02*s,denim ? .31+(y-hem)*.8:.14+(y-.06)*.093)
+     if(k<N&&row>0){
+      const j=base+row*(N+1)+k
+      indices.push(j-N-1,j-N,j,j-N,j+1,j)
+     }
+    }
+   })
+  }
+  for(const side of [-1,1]){
+   rings(side,profile,false)
+   rings(side,[[.69,.09,.011,.057,.059],[.681,.09,.011,.073,.077],[.685,.09,.011,.074,.078],[.709,.09,.011,.074,.078],[.712,.09,.011,.066,.068]],true)
+  }
+  geometry.setIndex(indices)
+  for(const [key,array,size] of [['position',p,3],['uv',tex,2],['normal',norm,3]]){
+   geometry.setAttribute(key,new T.Float32BufferAttribute(array,size))
+  }
+  geometry.morphAttributes.position=geometry.morphAttributes.position.map(attr=>{
+   const data=new Float32Array(p.length);data.set(attr.array)
+   return new T.BufferAttribute(data,3)
+  })
+ }
+ return new T.Mesh(geometry,source.material)
+}
+function accessories(head,torso){
+ const bronze=new T.MeshStandardMaterial({color:0xe9b770,metalness:.35,roughness:.38})
+ const teal=new T.MeshStandardMaterial({color:0x168486,roughness:.63})
+ const hair=new T.MeshStandardMaterial({color:0x301e1a,roughness:.63})
+ const trim=new T.MeshStandardMaterial({color:0x15212c})
+ function put(parent,geo,mat,x,y,z){
+  const mesh=new T.Mesh(geo,mat);mesh.position.set(x,y,z);parent.add(mesh);return mesh
+ }
+ const bun=put(head,new T.SphereGeometry(.067,24,16),hair,0,1.758,-.023)
+ bun.scale.set(1.06,.84,.96)
+ put(head,new T.TorusGeometry(.048,.008,8,32),teal,0,1.719,-.016).rotation.x=Math.PI/2
+ for(let i=0;i<6;i++){
+  const lock=put(head,new T.TorusGeometry(.059,.009,7,28),hair,0,1.758,-.023)
+  lock.rotation.y=i*.53;lock.scale.y=.84
+ }
+ for(const d of [-1,1]){
+  put(head,new T.TorusGeometry(.031,.0028,8,32),trim,d*.037,1.619,.153).scale.y=.87
+  put(head,new T.BoxGeometry(.004,.004,.137),bronze,d*.071,1.622,.089).rotation.y=-d*.15
+ }
+ put(head,new T.BoxGeometry(.015,.003,.003),bronze,0,1.626,.155)
+ const strap=new T.CatmullRomCurve3([[-.112,1.02,.147],[0,1.19,.181],[.102,1.419,.068],[.108,1.449,0],[.095,1.399,-.077],[-.118,1.025,-.092],[-.147,.99,.062],[-.112,1.02,.147]].map(v=>new T.Vector3(...v)))
+ put(torso,new T.TubeGeometry(strap,48,.013,8),trim,0,0,0)
+ const bag=put(torso,new T.BoxGeometry(.179,.143,.07),teal,-.088,1.018,.146)
+ put(bag,new T.BoxGeometry(.18,.066,.012),teal,0,.033,.041)
+ put(bag,new T.BoxGeometry(.033,.023,.012),bronze,0,.002,.052)
+ bag.rotation.z=.14
+}
+
+const pedestrians=[]
+function pedestrian(parts,second){
+const resident=new T.Group()
+resident.name='NPC 01 • VOLT'
+resident.position.set(-1.18,.006,2.76)
+resident.rotation.y=.38
+resident.visible=false
+scene.add(resident)
 // Rebuild walking joints in the baked mesh's metre-scale coordinate system.
 const animatedParts=[]
 const walker=new T.Group()
@@ -812,7 +906,7 @@ function rig(mesh){
  const smooth=T.MathUtils.smoothstep
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),j=4*i,b=x<0?1:6
-  const arm=smooth(Math.abs(x),.149,.172)*smooth(y,.65,.72)*(1-smooth(y,1.32,1.47))
+  const arm=smooth(Math.abs(x),.149,.172)*smooth(y,second ? .72 : .65,second ? .748 : .72)*(1-smooth(y,1.32,1.47))
   const leg=(1-arm)*(1-smooth(y,.83,1.03))*smooth(Math.abs(x),0,.05)
   const knee=1-smooth(y,.45,.58),ankle=1-smooth(y,.065,.15)
   const elbow=1-smooth(y,1.10,1.21)
@@ -838,10 +932,10 @@ function destination(){
  do{
   g.set((Math.random()-.5)*7.3,0,T.MathUtils.clamp(p.z+(Math.random()-.5)*42,-70.6,6.5))
  }while(Math.hypot(g.x-p.x,g.z-p.z)<4)
- stroll.pace=.86+Math.random()*.4
+ stroll.pace=(second ? .77 : .86)+Math.random()*.4
 }
 function walkPose(distance,speed){
- const stride=1.08
+ const stride=second ? .99 : 1.08
  stroll.phase=(stroll.phase+distance/stride)%1
  const blend=T.MathUtils.smoothstep(speed,0,.79)
  const sway=Math.sin(stroll.phase*Math.PI*2)
@@ -880,6 +974,14 @@ function roam(dt){
   const side=Math.abs(p.x)>2.9?-Math.sign(p.x*dz||1):(offset>=0?-1:1)
   heading+=side*1.29*(1-Math.abs(offset))*(1-along/2.4)
  }
+ for(const peer of pedestrians){
+  if(peer.resident===resident)continue
+  const q=peer.resident.position,rx=q.x-p.x,rz=q.z-p.z
+  const ahead=(rx*dx+rz*dz)/d,lateral=(rx*dz-rz*dx)/d
+  if(ahead>0&&ahead<2&&Math.abs(lateral)<.94){
+   heading+=(lateral>.04?-1:1)*1.38*(1-Math.abs(lateral))*(1-ahead/2.5)
+  }
+ }
  const delta=heading-resident.rotation.y
  const angle=Math.atan2(Math.sin(delta),Math.cos(delta))
  resident.rotation.y+=T.MathUtils.clamp(angle,-dt*3.3,dt*3.3)
@@ -890,13 +992,17 @@ function roam(dt){
  let step=Math.hypot(x-p.x,z-p.z)
  const separation=Math.hypot(x-camera.position.x,z-camera.position.z)
  if(separation<.66&&separation<Math.hypot(ax,az))step=0
+ for(const peer of pedestrians){
+  if(peer.resident===resident)continue
+  const q=peer.resident.position
+  if(Math.hypot(x-q.x,z-q.z)<.76)step=0
+ }
  if(step>0)p.set(x,p.y,z)
  s.blocked=step<dt*.08?s.blocked+dt:0
  if(s.blocked>1.15){destination();s.blocked=0}
  walkPose(step,step/Math.max(dt,.0001))
 }
 
-const readyNPC=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
  const body=rig(parts[0])
  animatedParts.push(body,parts[1])
  resident.add(body)
@@ -907,15 +1013,41 @@ const readyNPC=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
  origin=resident
  shadow(0,.009,0,.83,.62,.81)
  origin=previous
-}).catch(error=>console.error('NPC 01 failed to load',error))
 function idleNPC(time){
+ if(second)time+=2.19
  for(const mesh of animatedParts){
   mesh.morphTargetInfluences[0]=Math.sin(time*1.78)*.5+.5
   mesh.morphTargetInfluences[1]=Math.sin(time*.64)*.65+.18*Math.sin(time*1.17)
  }
 }
+
+ const head=new T.Group()
+ if(second){
+  resident.name='NPC 02 • PALM'
+  resident.position.set(1.47,.006,2.16)
+  resident.rotation.y=-.32
+  resident.scale.set(.98,.916,.97)
+  stroll.goal.set(2.7,0,-6.1)
+  stroll.pause=4.1
+  walker.add(head)
+  accessories(head,walker)
+ }
+ return {resident,stroll,animatedParts,roam,idleNPC,head}
+}
+const readyNPC=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
+ const second=parts.map((m,index)=>tailor(m,index===1))
+ pedestrians.push(pedestrian(parts,false),pedestrian(second,true))
+}).catch(error=>console.error('Pedestrian load failed',error))
+function updateCrowd(dt,time){
+ for(const npc of pedestrians){
+  npc.roam(dt)
+  npc.idleNPC(time)
+  npc.head.rotation.y=.12*npc.animatedParts[1].morphTargetInfluences[1]
+  npc.head.position.y=.005*npc.animatedParts[1].morphTargetInfluences[0]
+ }
+}
 function clearAt(x,z){
- if(resident.visible&&Math.hypot(x-resident.position.x,z-resident.position.z)<.49)return false
+ for(const {resident} of pedestrians)if(Math.hypot(x-resident.position.x,z-resident.position.z)<.49)return false
  if(z>7.5||z< -71.5)return false
  const room=venueAt(x,z)
  if(!room)return true
@@ -965,7 +1097,6 @@ renderer.setAnimationLoop(()=>{
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  movePlayer(dt)
- roam(dt)
- idleNPC(elapsed)
+ updateCrowd(dt,elapsed)
  renderer.render(scene,camera)
 })
