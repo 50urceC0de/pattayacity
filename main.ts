@@ -1,22 +1,58 @@
+import {Reflector} from 'three/addons/objects/Reflector.js'
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js'
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js'
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js'
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js'
 import * as T from 'three'
 import {gold,led,stone} from './details'
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.045,155)
 const renderer=new T.WebGLRenderer({antialias:true})
 document.body.append(renderer.domElement)
+const compact=matchMedia('(pointer: coarse)').matches
+const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.toneMapping=T.NeutralToneMapping
+renderer.toneMappingExposure=1.22
+const composer=hdr?new EffectComposer(renderer):null
+if(composer){
+ composer.addPass(new RenderPass(scene,camera))
+ composer.addPass(new UnrealBloomPass(new T.Vector2(256,144),.46,.43,.59))
+ composer.addPass(new OutputPass())
+}
 function resize(){
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.6))
+ const ratio=Math.min(devicePixelRatio,1.6,Math.sqrt((compact?1050000:2200000)/(innerWidth*innerHeight)))
+ renderer.setPixelRatio(ratio)
  renderer.setSize(innerWidth,innerHeight)
+ composer?.setPixelRatio(ratio)
+ composer?.setSize(innerWidth,innerHeight)
  camera.aspect=innerWidth/innerHeight
  camera.updateProjectionMatrix()
 }
 resize()
 window.onresize=resize
-scene.background=new T.Color(0x202044)
-scene.fog=new T.FogExp2(0x8075aa,.029)
-scene.add(new T.HemisphereLight(0xffe7ff,0x8d7296,1.55))
-const moon=new T.DirectionalLight(0xbad4ff,1.2)
-moon.position.set(2,7,3)
-scene.add(moon)
+scene.fog=new T.FogExp2(0x736797,.024)
+scene.add(new T.HemisphereLight(0xe0ddff,0x947da2,1.04))
+const moon=new T.DirectionalLight(0xb5caff,1.62)
+moon.castShadow=true
+moon.shadow.mapSize.setScalar(compact?1024:2048)
+Object.assign(moon.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:.5,far:63})
+moon.shadow.camera.updateProjectionMatrix()
+moon.shadow.bias=-.00022
+moon.shadow.normalBias=.028
+moon.shadow.autoUpdate=false
+scene.add(moon,moon.target)
+// Cache shadow depth for the static buildings. Move the patch in discrete steps.
+let lastPatch=Infinity
+function trackShadows(z){
+ const patch=Math.round(z/6)*6
+ if(lastPatch===patch)return
+ lastPatch=patch
+ moon.position.set(8,28,patch+13)
+ moon.target.position.set(0,0,patch)
+ moon.shadow.needsUpdate=true
+}
+trackShadows(6)
 function paint(w,h,draw){
  const c=document.createElement('canvas')
  c.width=w;c.height=h
@@ -35,6 +71,7 @@ function photo(url,x=1,y=1){
 const cube=new T.BoxGeometry(), quad=new T.PlaneGeometry()
 let batches=new Map()
 const temp=new T.Object3D()
+let glowTexture
 let origin=new T.Object3D()
 function box(x,y,z,w,h,d,color,lit=false){
  temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.updateMatrix()
@@ -44,6 +81,10 @@ function box(x,y,z,w,h,d,color,lit=false){
 function panel(x,y,z,w,h,map,angle=0){
  const m=new T.Mesh(quad,new T.MeshBasicMaterial({map,side:T.DoubleSide}))
  m.position.set(x,y,z);m.scale.set(w,h,1);m.rotation.x=angle
+ if(angle===0&&y>1&&map!==glowTexture){
+  m.layers.enable(1)
+  m.material.color.multiplyScalar(2.25)
+ }
  origin.add(m)
  return m
 }
@@ -72,8 +113,75 @@ paving.repeat.set(2,19.2);paving.anisotropy=8
 const floor=panel(0,0,-36,10,96,paving,-Math.PI/2)
 floor.material=new T.MeshPhongMaterial({map:paving,bumpMap:paving,bumpScale:.009,specular:0x403348,shininess:14})
 const grit=panel(0,.001,-36,10,96,photo(stone,2,16),-Math.PI/2)
-Object.assign(grit.material,{transparent:true,opacity:.31,depthWrite:false})
+Object.assign(grit.material,{transparent:true,opacity:.17,depthWrite:false})
 grit.renderOrder=-2
+floor.receiveShadow=true
+// A low resolution mirrored view contributes bright signs only. Texture noise
+// breaks up the reflection across bricks and softens it with viewing distance.
+const reflectionShader={
+ name:'PaverReflection',
+ uniforms:{...Reflector.ReflectorShader.uniforms,blocks:{value:null}},
+ vertexShader:`
+  uniform mat4 textureMatrix;
+  varying vec4 projected;
+  varying vec2 pavement;
+  varying vec3 eye;
+  void main(){
+   projected=textureMatrix*vec4(position,1.);
+   pavement=uv*vec2(2.,19.2);
+   eye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  }`,
+ fragmentShader:`
+  uniform sampler2D blocks;
+  uniform sampler2D tDiffuse;
+  varying vec4 projected;
+  varying vec2 pavement;
+  varying vec3 eye;
+  void main(){
+   float d=length(eye);
+   vec2 p=projected.xy/projected.w;
+   float grain=texture2D(blocks,pavement).r;
+   float joint=smoothstep(.047,.11,grain);
+   float noise=texture2D(blocks,pavement.yx*.43).g;
+   p+=vec2(noise-.09,grain-.13)*vec2(.067,.24);
+   vec2 dy=vec2(0.,.004+.009*joint);
+   vec2 dx=vec2(.004,0.);
+   vec3 light=texture2D(tDiffuse,p).rgb*.24;
+   light+=(texture2D(tDiffuse,p+dy).rgb+texture2D(tDiffuse,p-dy).rgb)*.20;
+   light+=(texture2D(tDiffuse,p+dx+dy*2.).rgb+texture2D(tDiffuse,p-dx-dy*2.).rgb)*.12;
+   light+=(texture2D(tDiffuse,p+dx).rgb+texture2D(tDiffuse,p-dx).rgb)*.06;
+   float fresnel=pow(1.-clamp(eye.y/max(d,.01),0.,1.),2.);
+   float mask=(.012+.068*fresnel)*joint*(1.-smoothstep(9.,29.,d));
+   gl_FragColor=vec4(min(max(light-.16,vec3(0.)),vec3(2.4))*mask,1.);
+   #include <colorspace_fragment>
+  }`
+}
+const reflection=new Reflector(new T.PlaneGeometry(10,96),{
+ textureWidth:compact?320:576,textureHeight:compact?224:384,
+ shader:reflectionShader,multisample:0,clipBias:.0002
+})
+reflection.position.set(0,.003,-36)
+reflection.rotation.x=-Math.PI/2
+reflection.material.uniforms.blocks.value=paving
+Object.assign(reflection.material,{transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+reflection.renderOrder=-1
+if(!hdr)reflection.getRenderTarget().texture.type=T.UnsignedByteType
+// Render only luminous geometry into the reflected view.
+reflection.camera.layers.set(1)
+scene.add(reflection)
+const mirrorPass=reflection.onBeforeRender
+const lastEye=new T.Vector3(0,-100,0),lastRotation=new T.Quaternion()
+let lastAspect=0
+reflection.onBeforeRender=function(...args){
+ if(camera.position.distanceToSquared(lastEye)<.00001 &&
+    lastRotation.angleTo(camera.quaternion)<.001 && lastAspect===camera.aspect)return
+ mirrorPass.apply(this,args)
+ lastEye.copy(camera.position)
+ lastRotation.copy(camera.quaternion)
+ lastAspect=camera.aspect
+}
+
 const cover=paint(256,256,c=>{
  c.fillStyle='#302d37';c.beginPath();c.arc(128,128,126,0,Math.PI*2);c.fill()
  c.strokeStyle='#827c87';c.lineWidth=3
@@ -95,9 +203,10 @@ const glow=paint(256,256,c=>{
  g.addColorStop(0,'white');g.addColorStop(.44,'#777');g.addColorStop(1,'black')
  c.fillStyle=g;c.fillRect(0,0,256,256)
 })
+glowTexture=glow
 function spill(x,y,z,w,h,color,flat=false){
  const m=panel(x,y,z,w,h,glow,flat?-Math.PI/2:0)
- Object.assign(m.material,{transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,opacity:flat?.58:.22})
+ Object.assign(m.material,{transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,opacity:flat?.15:.095})
  m.material.color.set(color)
 }
 // Soft contact shadows beneath the bar edges and at the feet of seats.
@@ -111,11 +220,11 @@ function shadow(x,y,z,w,d,opacity){
  s.renderOrder=1
 }
 for(let n=0;n<10;n++){
- const x=(n%2?1:-1)*3.92
- shadow(x,.008,4-n*8,2.2,11,.33)
+ for(const x of [-4.18,4.18])shadow(x,.008,4-n*8,1.15,10,.46)
 }
 const lanternGlass=new T.SphereGeometry(.21,14,10)
 const lanternPaint=new T.MeshBasicMaterial({color:0xff4933})
+lanternPaint.color.multiplyScalar(3.6)
 const lanternCap=new T.MeshBasicMaterial({color:0xffb739})
 const capGeo=new T.CylinderGeometry(.1,.1,.06,12)
 for(const z of [-18,-39,-58]){
@@ -125,7 +234,7 @@ for(const z of [-18,-39,-58]){
   points.push(new T.Vector3(n,y,z))
   if(n%2!==0)continue
   const bulb=new T.Mesh(lanternGlass,lanternPaint)
-  bulb.position.set(n,y-.28,z);bulb.scale.y=1.26;scene.add(bulb)
+  bulb.layers.enable(1);bulb.position.set(n,y-.28,z);bulb.scale.y=1.26;scene.add(bulb)
   for(const h of [-.53,-.03]){
    const cap=new T.Mesh(capGeo,lanternCap);cap.position.set(n,y+h,z);scene.add(cap)
   }
@@ -187,6 +296,49 @@ timber.wrapS=timber.wrapT=T.RepeatWrapping;timber.repeat.set(2,2)
 const activeLight=new T.PointLight(0xffccaa,0,8,1.7)
 scene.add(activeLight)
 const pulses=[]
+// Four entrance lights cover the nearest two pairs of venues. The lowest
+// intensity occurs where a light changes position at the edge of its range.
+const signs=Array.from({length:4},()=>{
+ const source=new T.PointLight(0xffffff,0,7,1.7)
+ scene.add(source)
+ return source
+})
+const downlight=new T.SpotLight(0xffce96,0,7,1.13,.68,1.65)
+downlight.castShadow=!compact
+downlight.shadow.mapSize.setScalar(512)
+downlight.shadow.normalBias=.017
+downlight.shadow.bias=-.00045
+downlight.shadow.camera.near=.18
+downlight.shadow.autoUpdate=false
+downlight.position.set(0,3,0)
+downlight.shadow.needsUpdate=true
+let lastRoom=null
+scene.add(downlight,downlight.target)
+function illuminate(p,room,depth){
+ trackShadows(p.z)
+ const first=Math.floor((4-p.z)/8)
+ for(let j=0;j<4;j++){
+  const light=signs[j],index=(first+Math.floor(j/2))*2+j%2
+  const front=venues[index]
+  if(!front){light.intensity=0;continue}
+  const fade=1-T.MathUtils.smoothstep(Math.abs(p.z-front.z),3.6,8)
+  light.position.set(3.92*front.side,1.58,front.z)
+  light.color.set(front.name==='XS'?'#ff1336':front.name==='WOOD BALL'?'#54c6ff':front.color)
+  light.intensity=fade*13.5
+ }
+ const inside=depth>0&&room
+ downlight.intensity=inside?16*T.MathUtils.smoothstep(depth,0,2):0
+ if(inside){
+  downlight.position.set(room.side*10.58,3.08,room.z+.62)
+  const sweep=room.club?Math.sin(elapsed*.93+room.z)*1.48:0
+  downlight.target.position.set(room.side*9.12,.3,room.z+sweep)
+  if(!compact&&(room!==lastRoom||room.club))downlight.shadow.needsUpdate=true
+  downlight.color.set(room.club?0xe5c8ff:0xffcd95)
+ }
+ lastRoom=inside?room:null
+ reflection.visible=depth<2.5
+}
+
 function fitRoom(i,k,color,logo,side,z){
  const club=k%3===0||k===2, pool=!club&&k%2===0
  const level=club ? .44:.19
@@ -201,11 +353,14 @@ function fitRoom(i,k,color,logo,side,z){
  function fixture(x,y,depth,w,h,d,tint){
   box(x,level+y, -depth,w,h,d,tint)
   solid(x,depth,w,d)
+  shadow(x,level+.01,-depth,w*1.58,d*1.5,.68)
  }
  box(0,level/2,club?-5:-6.5,8,level,club?8.14:5.1,0x312132)
  box(0,3.32,-6.5,8,.3,5,0x161327)
  box(0,1.66,-9.02,8,3.32,.2,0x281e34)
- panel(0,level+.004,-5,7.78,7.88,timber,-Math.PI/2)
+ const wood=panel(0,level+.004,-5,7.78,7.88,timber,-Math.PI/2)
+ wood.material=new T.MeshPhongMaterial({map:timber,specular:0x4c3745,shininess:24})
+ wood.receiveShadow=true
  for(const dir of [-1,1]){
   box(dir*3.94,1.65,-4.5,.12,3.3,9,0x241d31)
   for(const h of [level+.09,3.03])box(dir*3.84,h,-4.48,.044,.036,8.8,color,true)
@@ -251,6 +406,7 @@ function fitRoom(i,k,color,logo,side,z){
   for(let j=-3;j<=3;j++){
    if(j===0||pool&&Math.abs(j)===1)continue
    solid(j,5.96,.56,.57)
+   shadow(j,level+.012,-5.96,.94,.82,.72)
    box(j,.59,-5.96,.075,.8,.075,0x98919d)
    box(j,.225,-5.96,.43,.07,.43,0x241e30)
    box(j,1,-5.96,.52,.14,.48,0xb72442)
@@ -330,6 +486,7 @@ for(let i=0;i<20;i++){
   box(0,4.9,.14,7.98,2.94,.24,0x121321)
   for(let a=0;a<5;a++)for(const dir of [-1,1]){
    const stripe=new T.Mesh(cube,new T.MeshBasicMaterial({color:a%2?0xff614a:0xff1133}))
+   stripe.layers.enable(1);stripe.material.color.multiplyScalar(3.1)
    stripe.position.set(-2.8+a*.54,4.89+dir*.48,.36)
    stripe.rotation.z=-dir*.8;stripe.scale.set(1.38,.15,.16);origin.add(stripe)
   }
@@ -340,7 +497,9 @@ for(let i=0;i<20;i++){
   if(k%2===0)for(let n=0;n<9;n++)box(-3.87+n*.96,4.93,.064,.08,2.85,.12,color,true)
  }
  if(k%3===1){
-  panel(0,3.155,lip-1.93,7.9,3.8,canopy,Math.PI/2)
+  const ceiling=panel(0,3.155,lip-1.93,7.9,3.8,canopy,Math.PI/2)
+  ceiling.material.color.multiplyScalar(1.55)
+  ceiling.layers.enable(1)
   for(let col=-3;col<4;col+=2)for(let row=0;row<2;row++){
    const z0=lip-.95-row*1.88
    for(let a=0;a<8;a++)for(const dir of [-1,1]){
@@ -348,10 +507,6 @@ for(let i=0;i<20;i++){
     box(col+dir*.8,3.13,z0-.7+a*.2,.035,.028,.2,colors[(a+col+5)%6],true)
    }
   }
- }
- if(k===0||k===1||k===2){
-  const light=new T.PointLight(k===1?0x76baff:0xff4050,9,5,1.6)
-  light.position.set(0,2.2,.66);origin.add(light)
  }
  const bx=side*(2.7-.4*(k%4))
  const blade=panel(bx,4.55+k%3*.43,1.39,k%2?1.96:2.48,k%2?1.96:1.16,k%2?round:logo)
@@ -409,6 +564,13 @@ function flush(group){
 for(const [lit,list] of batches){
  const mesh=new T.InstancedMesh(cube,lit?new T.MeshBasicMaterial():new T.MeshLambertMaterial(),list.length)
  list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))})
+ if(lit){
+  mesh.material.color.multiplyScalar(3.15)
+  mesh.layers.enable(1)
+ }else{
+  mesh.castShadow=true
+  mesh.receiveShadow=true
+ }
  group.add(mesh)
 }
 batches.clear()
@@ -502,13 +664,14 @@ function movePlayer(dt){
  const inside=room&&depth>0
  const title=inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'POOL LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
- activeLight.intensity=inside?Math.min(1,depth/3)*15:0
+ illuminate(p,room,depth)
+ activeLight.intensity=inside?Math.min(1,depth/3)*9:0
  if(inside){
-  activeLight.position.set(room.side*9.3,2.8,room.z)
+  activeLight.position.set(room.side*9.3,2.8,room.z+(room.club?Math.cos(elapsed*.93)*.86:0))
   activeLight.color.set(room.club?room.color:0xffcd9b)
  }
  for(const {tile,venue} of pulses){
-  const pulse=.78+.17*Math.sin(elapsed*2.2+venue.z)
+  const pulse=1.65+.27*Math.sin(elapsed*2.2+venue.z)
   tile.material.color.setRGB(pulse,pulse,pulse)
  }
 }
@@ -519,5 +682,6 @@ renderer.setAnimationLoop(()=>{
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  movePlayer(dt)
- renderer.render(scene,camera)
+ if(composer)composer.render(dt)
+ else renderer.render(scene,camera)
 })
