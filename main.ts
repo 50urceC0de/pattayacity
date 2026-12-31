@@ -599,19 +599,52 @@ function reset(){
 }
 reset()
 document.querySelector('button')!.onclick=reset
-window.onblur=release
+const canvas=renderer.domElement
+const hint=document.querySelector('footer')!
+let useDrag=!canvas.requestPointerLock
+function showControls(){
+ const action=document.pointerLockElement===canvas?'Mouse to look　 /　 Esc to release':useDrag?'Drag to look':'Click to enable mouse look'
+ hint.textContent='WASD to walk　 /　 '+action+'　 /　 Shift to run'
+}
+function turn(dx,dy,sensitivity){
+ camera.rotation.y-=dx*sensitivity
+ camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-dy*sensitivity,-1.3,1.3)
+}
+function fallback(){
+ useDrag=true
+ showControls()
+}
+document.addEventListener('pointerlockchange',()=>{
+ release()
+ showControls()
+})
+document.addEventListener('pointerlockerror',fallback)
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement===canvas)turn(e.movementX,e.movementY,.0023)
+})
+showControls()
+window.onblur=()=>{
+ release()
+ if(document.pointerLockElement===canvas)document.exitPointerLock()
+}
 window.onkeydown=e=>keys.add(e.code)
 window.onkeyup=e=>keys.delete(e.code)
 window.onpointerdown=e=>{
  if((e.target as Element).closest('button'))return
+ if(e.pointerType==='mouse'&&e.target===canvas&&!useDrag){
+  if(e.button!==0||document.pointerLockElement===canvas)return
+  try{
+   Promise.resolve(canvas.requestPointerLock()).catch(fallback)
+  }catch{fallback()}
+  if(!useDrag)return
+ }
  if(pad.contains(e.target as Node))move=e.pointerId
  else {look=e.pointerId;lastX=e.clientX;lastY=e.clientY}
  ;(e.target as Element).setPointerCapture(e.pointerId)
 }
 window.onpointermove=e=>{
  if(e.pointerId===look){
-  camera.rotation.y-=(e.clientX-lastX)*.005
-  camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-(e.clientY-lastY)*.005,-1.3,1.3)
+  turn(e.clientX-lastX,e.clientY-lastY,.005)
   lastX=e.clientX;lastY=e.clientY
  }
  if(e.pointerId===move){
