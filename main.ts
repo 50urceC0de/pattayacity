@@ -1,8 +1,4 @@
 import {Reflector} from 'three/addons/objects/Reflector.js'
-import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js'
-import {RenderPass} from 'three/addons/postprocessing/RenderPass.js'
-import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js'
-import {OutputPass} from 'three/addons/postprocessing/OutputPass.js'
 import * as T from 'three'
 import {gold,led,stone} from './details'
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.045,155)
@@ -15,27 +11,17 @@ renderer.shadowMap.type=T.PCFSoftShadowMap
 // Preserve low-intensity bounce light under awnings without lifting the bloom pass.
 renderer.toneMapping=T.ReinhardToneMapping
 renderer.toneMappingExposure=1.08
-const composer=hdr?new EffectComposer(renderer):null
-if(composer){
- composer.addPass(new RenderPass(scene,camera))
- // Limit glow to the smallest blur scales. Large halos hide the interiors.
- const neon=new UnrealBloomPass(new T.Vector2(256,144),.19,0,1.04)
- neon.compositeMaterial.uniforms.bloomFactors.value=[1,.42,.1,0,0]
- composer.addPass(neon)
- composer.addPass(new OutputPass())
-}
+// Draw directly to the antialiased canvas. Keep illumination local to each sign.
 function resize(){
  const ratio=Math.min(devicePixelRatio,2,Math.sqrt((compact?1400000:4147200)/(innerWidth*innerHeight)))
  renderer.setPixelRatio(ratio)
  renderer.setSize(innerWidth,innerHeight)
- composer?.setPixelRatio(ratio)
- composer?.setSize(innerWidth,innerHeight)
  camera.aspect=innerWidth/innerHeight
  camera.updateProjectionMatrix()
 }
 resize()
 window.onresize=resize
-scene.fog=new T.Fog(0x27233d,42,115)
+scene.fog=null
 scene.add(new T.HemisphereLight(0xfff1f8,0xcbb6db,1.54))
 const moon=new T.DirectionalLight(0xb5caff,1.62)
 moon.castShadow=true
@@ -210,7 +196,7 @@ const glow=paint(256,256,c=>{
 glowTexture=glow
 function spill(x,y,z,w,h,color,flat=false){
  const m=panel(x,y,z,w,h,glow,flat?-Math.PI/2:0)
- Object.assign(m.material,{transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,opacity:flat?.095:.042})
+ Object.assign(m.material,{transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,opacity:flat?.052:.026})
  m.material.color.set(color)
 }
 // Soft contact shadows beneath the bar edges and at the feet of seats.
@@ -403,7 +389,6 @@ function fitRoom(i,k,color,logo,side,z){
    for(let j=0;j<6;j++)box(dir*(.4+.12*j),level+1.39,-7.14,.05,.03,.16,colors[j],true)
   }
   panel(0,2.35,-8.88,4.63,1.43,logo)
-  spill(0,2.2,-8.74,6,3,color)
  }else{
   panel(0,1.72,-8.9,7.73,2.87,interior)
   fixture(0,.58,7.12,7.4,1.16,.78,0x573146)
@@ -520,9 +505,7 @@ for(let i=0;i<20;i++){
  blade.rotation.y=side*Math.PI/2
  box(bx,5.64+k%3*.43,1.29,.08,.09,2.58,0x100e18)
  box(bx,5.22+k%3*.43,1.39,.07,.85,.07,0x101018)
- spill(0,4.8,.56,10,5,color)
  spill(0,.014,1.48,11,8,k===0?'#ff1625':color,true)
- spill(0,1.55,-3.5,9,5,color)
  if(k%3===0||k===2){
   // Recessed club entry with illuminated risers and side video walls.
   for(let a=0;a<3;a++){
@@ -726,7 +709,7 @@ function movePlayer(dt){
   if(clearAt(p.x,z))p.z=z
  }
  for(const venue of venues){
-  const visible=Math.abs(p.z-venue.z)<58 && (Math.abs(p.x)<6.5||venue.side===Math.sign(p.x)||Math.abs(p.z-venue.z)<26)
+  const visible=Math.abs(p.z-venue.z)<85 && (Math.abs(p.x)<6.5||venue.side===Math.sign(p.x)||Math.abs(p.z-venue.z)<26)
   venue.front.visible=venue.instances.visible=visible
  }
  const room=venueAt(p.x,p.z),depth=Math.abs(p.x)-5
@@ -753,6 +736,5 @@ renderer.setAnimationLoop(()=>{
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  movePlayer(dt)
- if(composer)composer.render(dt)
- else renderer.render(scene,camera)
+ renderer.render(scene,camera)
 })
