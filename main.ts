@@ -776,20 +776,135 @@ async function loadPart(part){
  const map=await new T.TextureLoader().loadAsync('data:image/webp;base64,'+texture)
  map.colorSpace=T.SRGBColorSpace
  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({map,side:part?T.DoubleSide:T.FrontSide,alphaTest:part ? .42 : 0,roughness:.78,emissiveMap:map,emissive:0x747078}))
- mesh.castShadow=mesh.receiveShadow=true
+ mesh.receiveShadow=true
  return mesh
 }
+// Rebuild walking joints in the baked mesh's metre-scale coordinate system.
+const animatedParts=[]
+const walker=new T.Group()
+resident.add(walker)
+const pelvis=new T.Bone()
+const limbs=[]
+function joint(parent,x,y,z){
+ const bone=new T.Bone()
+ bone.position.set(x,y,z)
+ parent.add(bone)
+ return bone
+}
+const bones=[pelvis]
+for(const sign of [-1,1]){
+ const hip=joint(pelvis,sign*.09,.94,0)
+ const knee=joint(hip,0,-.42,0)
+ const ankle=joint(knee,0,-.42,0)
+ const arm=joint(pelvis,sign*.156,1.406,0)
+ const elbow=joint(arm,sign*.064,-.25,-.025)
+ limbs.push({hip,knee,ankle,arm,elbow})
+ bones.push(hip,knee,ankle,arm,elbow)
+}
+function rig(mesh){
+ const g=mesh.geometry,p=g.attributes.position
+ const ids=new Uint16Array(p.count*4),weights=new Float32Array(p.count*4)
+ const smooth=T.MathUtils.smoothstep
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),j=4*i,b=x<0?1:6
+  const arm=smooth(Math.abs(x),.149,.172)*smooth(y,.65,.72)*(1-smooth(y,1.32,1.47))
+  const leg=(1-arm)*(1-smooth(y,.83,1.03))*smooth(Math.abs(x),0,.05)
+  const knee=1-smooth(y,.45,.58),ankle=1-smooth(y,.065,.15)
+  const elbow=1-smooth(y,1.10,1.21)
+  ids[j+1]=b;ids[j+2]=b+1;ids[j+3]=b+2
+  weights[j]=1-leg;weights[j+1]=leg*(1-knee);weights[j+2]=leg*(knee-ankle);weights[j+3]=leg*ankle
+  if(arm>0){
+   ids[j+2]=b+3;ids[j+3]=b+4
+   weights[j]=1-arm-leg;weights[j+2]=arm*(1-elbow);weights[j+3]=arm*elbow
+  }
+ }
+ g.setAttribute('skinIndex',new T.BufferAttribute(ids,4))
+ g.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
+ const body=new T.SkinnedMesh(g,mesh.material)
+ body.add(pelvis)
+ body.bind(new T.Skeleton(bones))
+ body.receiveShadow=true
+ body.frustumCulled=false
+ return body
+}
+const stroll={phase:0,speed:0,pause:2.6,goal:new T.Vector3(1.7,0,4.45),pace:1.04,blocked:0}
+function destination(){
+ const p=resident.position,g=stroll.goal
+ do{
+  g.set((Math.random()-.5)*7.3,0,T.MathUtils.clamp(p.z+(Math.random()-.5)*42,-70.6,6.5))
+ }while(Math.hypot(g.x-p.x,g.z-p.z)<4)
+ stroll.pace=.86+Math.random()*.4
+}
+function walkPose(distance,speed){
+ const stride=1.08
+ stroll.phase=(stroll.phase+distance/stride)%1
+ const blend=T.MathUtils.smoothstep(speed,0,.79)
+ const sway=Math.sin(stroll.phase*Math.PI*2)
+ const drop=blend*(.012+.037*(1-sway*sway))
+ pelvis.position.set(.021*sway*blend,-drop,0)
+ for(let i=0;i<2;i++){
+  const {hip,knee,ankle,arm,elbow}=limbs[i]
+  const t=(stroll.phase+i*.5)%1,u=Math.max(0,t*2-1)
+  const forward=blend*stride*.25*(t<.5?1-4*t:-Math.cos(Math.PI*u))
+  const lift=blend*.096*Math.sin(Math.PI*u)**2
+  const height=.84-drop-lift
+  const half=Math.acos(Math.min(1,Math.hypot(height,forward)/.84))
+  hip.rotation.x=-Math.atan2(forward,height)-half
+  knee.rotation.x=2*half
+  ankle.rotation.x=-hip.rotation.x-knee.rotation.x
+  arm.rotation.x=forward*.94
+  elbow.rotation.x=-blend*.13-forward*.23
+ }
+ walker.position.copy(pelvis.position)
+}
+function roam(dt){
+ if(!resident.visible)return
+ const p=resident.position,s=stroll,g=s.goal
+ const dx=g.x-p.x,dz=g.z-p.z,d=Math.hypot(dx,dz)
+ if(s.pause>0){
+  s.pause-=dt
+  if(s.pause<=0&&d<.35)destination()
+  walkPose(0,0)
+  return
+ }
+ if(d<.05){s.pause=1+Math.random()*3;s.speed=0;walkPose(0,0);return}
+ const ax=camera.position.x-p.x,az=camera.position.z-p.z
+ const along=(ax*dx+az*dz)/d,offset=(ax*dz-az*dx)/d
+ let heading=Math.atan2(dx,dz)
+ if(along>0&&along<1.75&&Math.abs(offset)<.98){
+  const side=Math.abs(p.x)>2.9?-Math.sign(p.x*dz||1):(offset>=0?-1:1)
+  heading+=side*1.29*(1-Math.abs(offset))*(1-along/2.4)
+ }
+ const delta=heading-resident.rotation.y
+ const angle=Math.atan2(Math.sin(delta),Math.cos(delta))
+ resident.rotation.y+=T.MathUtils.clamp(angle,-dt*3.3,dt*3.3)
+ const desired=Math.min(s.pace,d*2.6)*Math.max(0,Math.cos(angle))
+ s.speed+=T.MathUtils.clamp(desired-s.speed,-dt*3,dt*1.8)
+ const x=T.MathUtils.clamp(p.x+Math.sin(resident.rotation.y)*dt*s.speed,-3.88,3.88)
+ const z=T.MathUtils.clamp(p.z+Math.cos(resident.rotation.y)*dt*s.speed,-71,7)
+ let step=Math.hypot(x-p.x,z-p.z)
+ const separation=Math.hypot(x-camera.position.x,z-camera.position.z)
+ if(separation<.66&&separation<Math.hypot(ax,az))step=0
+ if(step>0)p.set(x,p.y,z)
+ s.blocked=step<dt*.08?s.blocked+dt:0
+ if(s.blocked>1.15){destination();s.blocked=0}
+ walkPose(step,step/Math.max(dt,.0001))
+}
+
 const readyNPC=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
- resident.add(...parts)
+ const body=rig(parts[0])
+ animatedParts.push(body,parts[1])
+ resident.add(body)
+ walker.add(parts[1])
  resident.visible=true
  moon.shadow.needsUpdate=true
  const previous=origin
- origin=scene
- shadow(resident.position.x,.009,resident.position.z,.79,.48,.81)
+ origin=resident
+ shadow(0,.009,0,.83,.62,.81)
  origin=previous
 }).catch(error=>console.error('NPC 01 failed to load',error))
 function idleNPC(time){
- for(const mesh of resident.children){
+ for(const mesh of animatedParts){
   mesh.morphTargetInfluences[0]=Math.sin(time*1.78)*.5+.5
   mesh.morphTargetInfluences[1]=Math.sin(time*.64)*.65+.18*Math.sin(time*1.17)
  }
@@ -845,6 +960,7 @@ renderer.setAnimationLoop(()=>{
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  movePlayer(dt)
+ roam(dt)
  idleNPC(elapsed)
  renderer.render(scene,camera)
 })
