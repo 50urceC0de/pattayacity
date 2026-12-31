@@ -12,15 +12,31 @@ renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ReinhardToneMapping
 renderer.toneMappingExposure=1.08
 // Draw directly to the antialiased canvas. Keep illumination local to each sign.
+// Landscape is native when available. Rotate the whole HUD and canvas together
+// when a touch device still reports a portrait viewport.
+let sideways=false
 function resize(){
+ const next=compact && innerHeight>innerWidth
+ if(next!==sideways){
+  sideways=next
+  release()
+ }
+ const width=sideways?innerHeight:innerWidth
+ const height=sideways?innerWidth:innerHeight
+ if(compact){
+  Object.assign(document.body.style,{
+   position:'fixed',left:'0',top:'0',width:width+'px',height:height+'px',
+   transformOrigin:'0 0',transform:sideways?'translateX('+height+'px) rotate(90deg)':'none'
+  })
+  document.body.classList.toggle('sideways',sideways)
+ }
  const ratio=Math.min(devicePixelRatio,2,Math.sqrt((compact?1400000:4147200)/(innerWidth*innerHeight)))
  renderer.setPixelRatio(ratio)
- renderer.setSize(innerWidth,innerHeight)
- camera.aspect=innerWidth/innerHeight
+ renderer.setSize(width,height)
+ camera.aspect=width/height
  camera.updateProjectionMatrix()
 }
-resize()
-window.onresize=resize
+
 scene.fog=null
 scene.add(new T.HemisphereLight(0xfff1f8,0xcbb6db,1.54))
 const moon=new T.DirectionalLight(0xb5caff,1.62)
@@ -644,6 +660,25 @@ document.addEventListener('mousemove',e=>{
  if(document.pointerLockElement===canvas)turn(e.movementX,e.movementY,.0023)
 })
 showControls()
+resize()
+window.onresize=resize
+if(compact){
+ const orient=window.screen?.orientation
+ async function landscape(){
+  try{await orient?.lock?.('landscape')}catch{/* The rotated layout remains usable. */}
+ }
+ const refresh=()=>requestAnimationFrame(resize)
+ function fullscreenChanged(){
+  if(document.fullscreenElement||document.webkitFullscreenElement)landscape()
+  else orient?.unlock?.()
+  refresh()
+ }
+ document.addEventListener('fullscreenchange',fullscreenChanged)
+ document.addEventListener('webkitfullscreenchange',fullscreenChanged)
+ orient?.addEventListener?.('change',refresh)
+ window.visualViewport?.addEventListener('resize',refresh)
+ landscape()
+}
 window.onblur=()=>{
  release()
  if(document.pointerLockElement===canvas)document.exitPointerLock()
@@ -665,12 +700,14 @@ window.onpointerdown=e=>{
 }
 window.onpointermove=e=>{
  if(e.pointerId===look){
-  turn(e.clientX-lastX,e.clientY-lastY,.005)
+  const dx=e.clientX-lastX,dy=e.clientY-lastY
+  turn(sideways?dy:dx,sideways?-dx:dy,.005)
   lastX=e.clientX;lastY=e.clientY
  }
  if(e.pointerId===move){
   const r=pad.getBoundingClientRect()
-  stick.set(e.clientX-r.x-54,e.clientY-r.y-54).divideScalar(42).clampLength(0,1)
+  const dx=e.clientX-r.x-54,dy=e.clientY-r.y-54
+  stick.set(sideways?dy:dx,sideways?-dx:dy).divideScalar(42).clampLength(0,1)
   knob.style.transform='translate('+stick.x*42+'px,'+stick.y*42+'px)'
  }
 }
