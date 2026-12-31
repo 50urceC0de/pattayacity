@@ -14,6 +14,9 @@ nav button{position:static;min-height:44px}
 #screenNote{position:fixed;top:24%;left:50%;transform:translateX(-50%);width:min(90%,380px);padding:12px;border-radius:12px;background:#161128ed;text-align:center;z-index:4;pointer-events:none}
 .focus header,.focus footer,.focus nav button:first-child{display:none}
 @media(max-width:365px){nav button:first-child{padding:6px 9px}header{font-size:19px}small{letter-spacing:1px}}
+body.sideways #pad{left:max(5%,env(safe-area-inset-top));bottom:7%}
+body.sideways nav{right:max(5%,env(safe-area-inset-bottom));top:6%}
+body.sideways header{left:max(5%,env(safe-area-inset-top))}
 </style>
 <header><small>PATTAYA CITY</small>SOI 6</header><nav aria-label="Game controls">
 <button type="button">Reset view</button>
@@ -89,5 +92,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script type="module" src="./street.js?v=cec21ca0"></script></html>
+<script type="module" src="./street.js?v=0a2335b5"></script></html>
 
