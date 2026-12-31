@@ -12,8 +12,9 @@ const compact=matchMedia('(pointer: coarse)').matches
 const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
-renderer.toneMapping=T.NeutralToneMapping
-renderer.toneMappingExposure=.96
+// Preserve low-intensity bounce light under awnings without lifting the bloom pass.
+renderer.toneMapping=T.ReinhardToneMapping
+renderer.toneMappingExposure=1.08
 const composer=hdr?new EffectComposer(renderer):null
 if(composer){
  composer.addPass(new RenderPass(scene,camera))
@@ -35,7 +36,7 @@ function resize(){
 resize()
 window.onresize=resize
 scene.fog=new T.Fog(0x27233d,42,115)
-scene.add(new T.HemisphereLight(0xe0ddff,0x947da2,1.04))
+scene.add(new T.HemisphereLight(0xfff1f8,0xcbb6db,1.54))
 const moon=new T.DirectionalLight(0xb5caff,1.62)
 moon.castShadow=true
 moon.shadow.mapSize.setScalar(compact?1024:2048)
@@ -301,6 +302,7 @@ scene.add(activeLight)
 const pulses=[]
 // Four entrance lights cover the nearest two pairs of venues. The lowest
 // intensity occurs where a light changes position at the edge of its range.
+const warmFill=new T.Color(0xffe3d8)
 const signs=Array.from({length:4},()=>{
  const source=new T.PointLight(0xffffff,0,7,1.7)
  scene.add(source)
@@ -328,6 +330,7 @@ function illuminate(p,room,depth){
   light.position.set(3.92*front.side,1.58,front.z)
   light.color.set(front.name==='XS'?'#ff1336':front.name==='WOOD BALL'?'#54c6ff':front.color)
   light.intensity=fade*9.5
+  light.color.lerp(warmFill,.19)
  }
  const inside=depth>0&&room
  downlight.intensity=inside?16*T.MathUtils.smoothstep(depth,0,2):0
@@ -359,21 +362,21 @@ function fitRoom(i,k,color,logo,side,z){
   shadow(x,level+.01,-depth,w*1.58,d*1.5,.68)
  }
  box(0,level/2,club?-5:-6.5,8,level,club?8.14:5.1,0x312132)
- box(0,3.32,-6.5,8,.3,5,0x161327)
- box(0,1.66,-9.02,8,3.32,.2,0x281e34)
+ box(0,3.32,-6.5,8,.3,5,0x38304b)
+ box(0,1.66,-9.02,8,3.32,.2,0x493953)
  const wood=panel(0,level+.004,-5,7.78,7.88,timber,-Math.PI/2)
  wood.material=new T.MeshPhongMaterial({map:timber,specular:0x4c3745,shininess:24})
  wood.receiveShadow=true
  for(const dir of [-1,1]){
-  box(dir*3.94,1.65,-4.5,.12,3.3,9,0x241d31)
+  box(dir*3.94,1.65,-4.5,.12,3.3,9,0x514460)
   for(const h of [level+.09,3.03])box(dir*3.84,h,-4.48,.044,.036,8.8,color,true)
   for(let j=0;j<6;j++)box(dir*3.83,1.79,-2-j*1.24,.085,2.45,.09,0x6e5057)
   solid(dir*2.63,0,2.7,.4)
   if(club)solid(dir*2.65,1.15,2.78,.4)
   // Upholstered booths and brass pedestal tables
   const depth=club?4.35:3.33
-  fixture(dir*3.22,.27,depth,1.08,.54,2.76,club?0x783250:0x674034)
-  box(dir*3.68,level+.83,-depth,.21,.78,2.76,0x482133)
+  fixture(dir*3.22,.27,depth,1.08,.54,2.76,club?0x984260:0x81503c)
+  box(dir*3.68,level+.83,-depth,.21,.78,2.76,0x65374b)
   for(let j=-1;j<=1;j++)box(dir*3.21,level+.55,-depth+j*.9,.9,.11,.86,0x9d4d53)
   box(dir*2.05,level+.39,-depth,.095,.78,.095,0xcda470)
   fixture(dir*2.05,.8,depth,.79,.075,1.26,0xbd8358)
@@ -387,7 +390,7 @@ function fitRoom(i,k,color,logo,side,z){
   for(let r=0;r<6;r++){
    box(0,3.11,-2.32-r*.88,3.35-r*.19,.036,.046,r%2?color:0xffd5fd,true)
   }
-  fixture(0,.61,7.32,4.2,1.22,1.14,0x190f26)
+  fixture(0,.61,7.32,4.2,1.22,1.14,0x41334c)
   box(0,level+1.25,-7.32,4.32,.07,1.24,0x61446b)
   for(let j=-8;j<=8;j++){
    const h=.18+rand()*.72
@@ -403,7 +406,7 @@ function fitRoom(i,k,color,logo,side,z){
   spill(0,2.2,-8.74,6,3,color)
  }else{
   panel(0,1.72,-8.9,7.73,2.87,interior)
-  fixture(0,.58,7.12,7.4,1.16,.78,0x36172a)
+  fixture(0,.58,7.12,7.4,1.16,.78,0x573146)
   box(0,1.38,-7.12,7.57,.1,.98,0xb49783)
   box(0,1.27,-6.71,7.42,.042,.04,color,true)
   for(let j=-3;j<=3;j++){
@@ -447,7 +450,7 @@ for(let i=0;i<20;i++){
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
  const lip=k===1?2.05:.24+(k%4)*.28
- box(0,3.3,(lip-4)/2,8,.26,4+lip,0x252031)
+ box(0,3.3,(lip-4)/2,8,.26,4+lip,0x494057)
  box(0,3.3,lip+.01,8,.08,.06,color,true)
  box(0,(height+3.43)/2,-2,7.98,height-3.43,4,[0x635373,0x655466,0x47455c][i%3])
  for(let x=-3;x<4;x+=2){
@@ -456,7 +459,7 @@ for(let i=0;i<20;i++){
   box(x,7.32,.12,.055,1.5,.06,0x171321)
   box(x,6.45,.18,1.75,.1,.48,0x847584)
  }
- for(const x of [-3.84,3.84])box(x,1.7,.01,.24,3.3,.32,0x22192b)
+ for(const x of [-3.84,3.84])box(x,1.7,.01,.24,3.3,.32,0x51435b)
  // Shadow lines, roof parapets, recessed balconies and metal grilles
  box(0,height,.1,8,.24,.44,0x948790)
  box(0,6.34,.12,8,.14,.42,0x242035)
@@ -486,7 +489,7 @@ for(let i=0;i<20;i++){
   }
   for(const x of [-2,2])panel(x,4.95,.51,2.54,2.54,round).material.alphaTest=.3
  }else if(k===2){
-  box(0,4.9,.14,7.98,2.94,.24,0x121321)
+  box(0,4.9,.14,7.98,2.94,.24,0x34354a)
   for(let a=0;a<5;a++)for(const dir of [-1,1]){
    const stripe=new T.Mesh(cube,new T.MeshBasicMaterial({color:a%2?0xff614a:0xff1133}))
    stripe.layers.enable(1);stripe.material.color.multiplyScalar(3.1)
@@ -523,13 +526,17 @@ for(let i=0;i<20;i++){
  if(k%3===0||k===2){
   // Recessed club entry with illuminated risers and side video walls.
   for(let a=0;a<3;a++){
-   box(0,.22+a*.09,-.15-a*.32,7.64,.08,.35,0x302738)
+   box(0,.22+a*.09,-.15-a*.32,7.64,.08,.35,0x514656)
    box(0,.244+a*.09,.032-a*.32,7.61,.028,.018,a===1?0xffde88:0xff143c,true)
   }
   // Redraw the club displays at their actual aspect ratio, without the
   // clipped highlights baked into the low-resolution video crop.
   const display=paint(768,432,c=>{
-   c.fillStyle='#0c0b18';c.fillRect(0,0,768,432)
+   const backdrop=c.createLinearGradient(0,0,768,432)
+   backdrop.addColorStop(0,'#514266')
+   backdrop.addColorStop(.55,'#241e38')
+   backdrop.addColorStop(1,'#513043')
+   c.fillStyle=backdrop;c.fillRect(0,0,768,432)
    c.strokeStyle=color
    for(let a=0;a<11;a++){
     c.lineWidth=3+a*.34
@@ -547,7 +554,15 @@ for(let i=0;i<20;i++){
   })
   display.anisotropy=4
   for(const dir of [-1,1]){
-   box(dir*2.64,1.75,-1.16,2.41,2.96,.24,0x211426)
+   box(dir*2.64,1.75,-1.16,2.41,2.96,.24,0x65516b)
+   // Recessed warm-white soffit lights with a local wash on the textured front.
+   for(const offset of [-.68,.68]){
+    box(dir*2.64+offset,3.15,-.51,.24,.032,.18,0xffe4bc,true)
+    spill(dir*2.64+offset,2.99,-1.01,1.57,1.46,'#ffbc83')
+   }
+   for(let column=-5;column<=5;column++){
+    box(dir*2.64+column*.2,.84,-1.019,.048,.72,.04,0xab8062)
+   }
    panel(dir*2.64,1.94,-1.02,2.38,1.35,display)
    for(let j=0;j<4;j++)box(dir*(1.5+j*.74),.91,.1,.045,1.13,.045,0xbc9b66)
    box(dir*2.62,1.36,.1,2.34,.05,.05,0xffce73,true)
@@ -585,7 +600,7 @@ for(let i=0;i<20;i++){
 }
 function flush(group){
 for(const [lit,list] of batches){
- const mesh=new T.InstancedMesh(cube,lit?new T.MeshBasicMaterial():new T.MeshLambertMaterial(),list.length)
+ const mesh=new T.InstancedMesh(cube,lit?new T.MeshBasicMaterial():new T.MeshLambertMaterial({emissive:0x110e18}),list.length)
  list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))})
  if(lit){
   mesh.material.color.multiplyScalar(1.92)
