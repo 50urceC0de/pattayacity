@@ -871,7 +871,65 @@ function accessories(head,torso){
 }
 
 const pedestrians=[]
-function pedestrian(parts,second){
+// RadientFaceAI FBX, revision 2e23410. Original UVs and weights, with
+// Rigify twist/finger groups merged into the nearest walking joint.
+async function loadRadient(name,pieces){
+ const parts=await Promise.all(Array.from({length:pieces},async(_,i)=>{
+  const r=await fetch('./npc3-'+name+i+'.dat')
+  if(!r.ok)throw Error(name+' asset '+r.status)
+  return r.text()
+ }))
+ const [packed,base,detail]=parts.join('').split('.')
+ const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const buffer=await new Response(stream).arrayBuffer()
+ const [n,count]=new Uint32Array(buffer,0,2)
+ if(n>65535||8+n*21+count*2!==buffer.byteLength)throw Error('Invalid FBX part '+name)
+ const data=new Uint8Array(buffer,8),g=new T.BufferGeometry()
+ let column=0
+ function attribute(key,size,Type,scale=1,normalized=false){
+  const a=new Type(n*size)
+  for(let k=0;k<size;k++){
+   const offset=column*n
+   for(let i=0;i<n;i++){
+    let v=data[offset+i]
+    if(Type===Float32Array){
+     v+=256*data[offset+n+i]
+     if(key==='position'&&v>=32768)v-=65536
+    }
+    a[i*size+k]=v/scale
+   }
+   column+=Type===Float32Array?2:1
+  }
+  g.setAttribute(key,new T.BufferAttribute(a,size,normalized))
+ }
+ attribute('position',3,Float32Array,16000)
+ attribute('uv',2,Float32Array,65535)
+ attribute('normal',3,Int8Array,1,true)
+ attribute('skinIndex',4,Uint8Array)
+ attribute('skinWeight',4,Uint8Array,1,true)
+ g.setIndex(new T.BufferAttribute(new Uint16Array(buffer.slice(8+n*21)),1))
+ const texture=async s=>{
+  const t=await new T.TextureLoader().loadAsync('data:image/webp;base64,'+s)
+  t.anisotropy=compact?2:4
+  return t
+ }
+ const map=await texture(base)
+ map.colorSpace=T.SRGBColorSpace
+ const mat=new T.MeshStandardMaterial({map,roughness:name==='eyes' ? .24 : .76,side:T.DoubleSide})
+ if(detail){
+  mat.normalMap=await texture(detail)
+  mat.normalScale.setScalar(.55)
+ }
+ if(name==='hair'){mat.alphaTest=.37;mat.alphaToCoverage=true}
+ const mesh=new T.SkinnedMesh(g,mat)
+ mesh.name=name
+ mesh.receiveShadow=true
+ mesh.frustumCulled=false
+ return mesh
+}
+
+function pedestrian(parts,second,third=false){
 const resident=new T.Group()
 resident.name='NPC 01 • VOLT'
 resident.position.set(-1.18,.006,2.76)
@@ -899,6 +957,19 @@ for(const sign of [-1,1]){
  const elbow=joint(arm,sign*.064,-.25,-.025)
  limbs.push({hip,knee,ankle,arm,elbow})
  bones.push(hip,knee,ankle,arm,elbow)
+}
+let neck
+if(third){
+ for(const [i,side] of [-1,1].entries()){
+  const {hip,knee,ankle,arm,elbow}=limbs[i]
+  hip.position.set(side*.055,.961,-.003)
+  knee.position.set(side*.061,-.46,.015)
+  ankle.position.set(side*.011,-.395,-.019)
+  arm.position.set(side*.162,1.404,.02)
+  elbow.position.set(side*.143,-.21,-.008)
+ }
+ neck=joint(pelvis,0,1.50,.008)
+ bones.push(neck)
 }
 function rig(mesh){
  const g=mesh.geometry,p=g.attributes.position
@@ -1003,10 +1074,29 @@ function roam(dt){
  walkPose(step,step/Math.max(dt,.0001))
 }
 
+ if(third){
+  resident.add(pelvis)
+  pelvis.updateMatrixWorld(true)
+  const skeleton=new T.Skeleton(bones)
+  for(const mesh of parts){
+   mesh.bind(skeleton)
+   resident.add(mesh)
+  }
+  for(const [i,side] of [-1,1].entries()){
+   limbs[i].arm.rotation.z=-side*.352
+   limbs[i].elbow.rotation.z=-side*.15
+  }
+  resident.name='NPC 03 • IRIS'
+  resident.position.set(-.35,.006,-1.4)
+  resident.rotation.y=.22
+  stroll.goal.set(-2.35,0,5.65)
+  stroll.pause=1.65
+ }else{
  const body=rig(parts[0])
  animatedParts.push(body,parts[1])
  resident.add(body)
  walker.add(parts[1])
+ }
  resident.visible=true
  moon.shadow.needsUpdate=true
  const previous=origin
@@ -1014,6 +1104,11 @@ function roam(dt){
  shadow(0,.009,0,.83,.62,.81)
  origin=previous
 function idleNPC(time){
+ if(third){
+  neck.rotation.y=Math.sin(time*.67)*.16
+  neck.rotation.x=Math.cos(time*1.52)*.024
+  return
+ }
  if(second)time+=2.19
  for(const mesh of animatedParts){
   mesh.morphTargetInfluences[0]=Math.sin(time*1.78)*.5+.5
@@ -1034,14 +1129,19 @@ function idleNPC(time){
  }
  return {resident,stroll,animatedParts,roam,idleNPC,head}
 }
-const readyNPC=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
+const readyPair=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
  const second=parts.map((m,index)=>tailor(m,index===1))
  pedestrians.push(pedestrian(parts,false),pedestrian(second,true))
 }).catch(error=>console.error('Pedestrian load failed',error))
+const readyNPC=readyPair.then(async()=>{
+ const meshes=await Promise.all([loadRadient('body',3),loadRadient('jean',2),loadRadient('shirt',1),loadRadient('eyes',1),loadRadient('hair',2)])
+ pedestrians.push(pedestrian(meshes,false,true))
+}).catch(error=>console.error('Radient FBX load failed',error))
 function updateCrowd(dt,time){
  for(const npc of pedestrians){
   npc.roam(dt)
   npc.idleNPC(time)
+  if(!npc.animatedParts.length)continue
   npc.head.rotation.y=.12*npc.animatedParts[1].morphTargetInfluences[1]
   npc.head.position.y=.005*npc.animatedParts[1].morphTargetInfluences[0]
  }
