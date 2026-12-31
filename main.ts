@@ -13,15 +13,18 @@ const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.NeutralToneMapping
-renderer.toneMappingExposure=1.22
+renderer.toneMappingExposure=.96
 const composer=hdr?new EffectComposer(renderer):null
 if(composer){
  composer.addPass(new RenderPass(scene,camera))
- composer.addPass(new UnrealBloomPass(new T.Vector2(256,144),.46,.43,.59))
+ // Limit glow to the smallest blur scales. Large halos hide the interiors.
+ const neon=new UnrealBloomPass(new T.Vector2(256,144),.19,0,1.04)
+ neon.compositeMaterial.uniforms.bloomFactors.value=[1,.42,.1,0,0]
+ composer.addPass(neon)
  composer.addPass(new OutputPass())
 }
 function resize(){
- const ratio=Math.min(devicePixelRatio,1.6,Math.sqrt((compact?1050000:2200000)/(innerWidth*innerHeight)))
+ const ratio=Math.min(devicePixelRatio,2,Math.sqrt((compact?1400000:4147200)/(innerWidth*innerHeight)))
  renderer.setPixelRatio(ratio)
  renderer.setSize(innerWidth,innerHeight)
  composer?.setPixelRatio(ratio)
@@ -31,7 +34,7 @@ function resize(){
 }
 resize()
 window.onresize=resize
-scene.fog=new T.FogExp2(0x736797,.024)
+scene.fog=new T.Fog(0x27233d,42,115)
 scene.add(new T.HemisphereLight(0xe0ddff,0x947da2,1.04))
 const moon=new T.DirectionalLight(0xb5caff,1.62)
 moon.castShadow=true
@@ -83,7 +86,7 @@ function panel(x,y,z,w,h,map,angle=0){
  m.position.set(x,y,z);m.scale.set(w,h,1);m.rotation.x=angle
  if(angle===0&&y>1&&map!==glowTexture){
   m.layers.enable(1)
-  m.material.color.multiplyScalar(2.25)
+  m.material.color.multiplyScalar(y>3?1.38:.92)
  }
  origin.add(m)
  return m
@@ -206,7 +209,7 @@ const glow=paint(256,256,c=>{
 glowTexture=glow
 function spill(x,y,z,w,h,color,flat=false){
  const m=panel(x,y,z,w,h,glow,flat?-Math.PI/2:0)
- Object.assign(m.material,{transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,opacity:flat?.15:.095})
+ Object.assign(m.material,{transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,opacity:flat?.095:.042})
  m.material.color.set(color)
 }
 // Soft contact shadows beneath the bar edges and at the feet of seats.
@@ -251,7 +254,7 @@ function sign(label,color,style=0){
  const grad=c.createLinearGradient(0,0,0,256)
  grad.addColorStop(0,'#393046');grad.addColorStop(.6,'#100e20');grad.addColorStop(1,'#211527')
  c.fillStyle=grad;c.fillRect(0,0,768,256)
- c.shadowColor=c.strokeStyle=color;c.lineWidth=5;c.shadowBlur=18
+ c.shadowColor=c.strokeStyle=color;c.lineWidth=5;c.shadowBlur=8
  if(style%3===0)c.strokeRect(10,10,748,236)
  if(style%3===1)for(let j=0;j<28;j++)for(const y of [13,243]){
   c.fillStyle='#fff3cd';c.fillRect(16+j*27,y-4,8,8)
@@ -266,7 +269,7 @@ function sign(label,color,style=0){
 function disc(label,color){
  return paint(512,512,c=>{
  c.fillStyle='#101123';c.beginPath();c.arc(256,256,242,0,Math.PI*2);c.fill()
- c.shadowBlur=20;c.shadowColor=color;c.lineWidth=12;c.strokeStyle=color;c.stroke()
+ c.shadowBlur=9;c.shadowColor=color;c.lineWidth=12;c.strokeStyle=color;c.stroke()
  c.fillStyle='white';c.textAlign='center';c.font='italic 900 232px serif'
  c.fillText(label,256,316,440);c.font='bold 46px sans-serif';c.fillText('PATTAYA',256,399)
  })
@@ -279,7 +282,7 @@ const danceTexture=paint(512,512,c=>{
  c.fillStyle='#110e24';c.fillRect(0,0,512,512)
  for(let x=0;x<512;x+=64)for(let y=0;y<512;y+=64){
   const hue=colors[Math.floor(rand()*colors.length)]
-  c.shadowBlur=16;c.shadowColor=hue;c.strokeStyle=hue;c.lineWidth=2
+  c.shadowBlur=7;c.shadowColor=hue;c.strokeStyle=hue;c.lineWidth=2
   c.strokeRect(x+3,y+3,58,58)
   c.fillStyle=hue+'42';c.fillRect(x+4,y+4,56,56)
  }
@@ -324,7 +327,7 @@ function illuminate(p,room,depth){
   const fade=1-T.MathUtils.smoothstep(Math.abs(p.z-front.z),3.6,8)
   light.position.set(3.92*front.side,1.58,front.z)
   light.color.set(front.name==='XS'?'#ff1336':front.name==='WOOD BALL'?'#54c6ff':front.color)
-  light.intensity=fade*13.5
+  light.intensity=fade*9.5
  }
  const inside=depth>0&&room
  downlight.intensity=inside?16*T.MathUtils.smoothstep(depth,0,2):0
@@ -523,9 +526,29 @@ for(let i=0;i<20;i++){
    box(0,.22+a*.09,-.15-a*.32,7.64,.08,.35,0x302738)
    box(0,.244+a*.09,.032-a*.32,7.61,.028,.018,a===1?0xffde88:0xff143c,true)
   }
+  // Redraw the club displays at their actual aspect ratio, without the
+  // clipped highlights baked into the low-resolution video crop.
+  const display=paint(768,432,c=>{
+   c.fillStyle='#0c0b18';c.fillRect(0,0,768,432)
+   c.strokeStyle=color
+   for(let a=0;a<11;a++){
+    c.lineWidth=3+a*.34
+    c.globalAlpha=.18+a*.065
+    c.beginPath()
+    c.moveTo(0,12+a*8);c.lineTo(768,12+a*4);c.stroke()
+    c.beginPath()
+    c.moveTo(0,420-a*4);c.lineTo(768,420-a*8);c.stroke()
+   }
+   c.globalAlpha=1
+   c.fillStyle='#ede8ff';c.textAlign='center';c.font='italic 900 142px sans-serif'
+   c.fillText(names[k],384,245,658)
+   c.fillStyle=color;c.font='bold 28px sans-serif'
+   c.fillText('P A T T A Y A    /    N I G H T S',384,316)
+  })
+  display.anisotropy=4
   for(const dir of [-1,1]){
    box(dir*2.64,1.75,-1.16,2.41,2.96,.24,0x211426)
-   panel(dir*2.64,1.94,-1.02,2.38,1.35,screen)
+   panel(dir*2.64,1.94,-1.02,2.38,1.35,display)
    for(let j=0;j<4;j++)box(dir*(1.5+j*.74),.91,.1,.045,1.13,.045,0xbc9b66)
    box(dir*2.62,1.36,.1,2.34,.05,.05,0xffce73,true)
    box(dir*1.31,1.75,-1,.068,2.63,.08,color,true)
@@ -565,7 +588,7 @@ for(const [lit,list] of batches){
  const mesh=new T.InstancedMesh(cube,lit?new T.MeshBasicMaterial():new T.MeshLambertMaterial(),list.length)
  list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))})
  if(lit){
-  mesh.material.color.multiplyScalar(3.15)
+  mesh.material.color.multiplyScalar(1.92)
   mesh.layers.enable(1)
  }else{
   mesh.castShadow=true
