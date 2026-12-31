@@ -686,7 +686,80 @@ function venueAt(x,z){
  const row=Math.floor((8-z)/8)
  return venues[row*2+(x>0?1:0)]
 }
+// NPC 01: two game-specific meshes baked from the posed FBX (body and hair).
+const resident=new T.Group()
+resident.name='NPC 01 • VOLT'
+resident.position.set(-1.18,.006,2.76)
+resident.rotation.y=.38
+resident.visible=false
+scene.add(resident)
+async function loadPart(part){
+ const response=await fetch('./npc1-'+part+'.dat')
+ if(!response.ok)throw Error('NPC asset '+response.status)
+ const [packed,texture]=(await response.text()).trim().split('.')
+ const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const data=new Uint8Array(await new Response(stream).arrayBuffer())
+ const header=new DataView(data.buffer)
+ const n=header.getUint32(0,true),count=header.getUint32(4,true)
+ if(8+13*n+count*2!==data.length||n>65535)throw Error('Invalid NPC data')
+ const geometry=new T.BufferGeometry()
+ const pos=new Float32Array(n*3),norm=new Float32Array(n*3),uv=new Float32Array(n*2)
+ const breath=new Float32Array(n*3),turn=new Float32Array(n*3)
+ const word=(j,i)=>data[8+j*n+i]+256*data[8+(j+1)*n+i]
+ const signed=(v,bits)=>v>=2**(bits-1)?v-2**bits:v
+ for(let i=0;i<n;i++){
+  const offset=i*3
+  for(let a=0;a<3;a++){
+   pos[offset+a]=signed(word(2*a,i),16)/12000
+   norm[offset+a]=signed(data[8+(10+a)*n+i],8)/127
+  }
+  uv[i*2]=word(6,i)/65535
+  uv[i*2+1]=word(8,i)/65535
+  const x=pos[offset],y=pos[offset+1],z=pos[offset+2]
+  const neck=T.MathUtils.smoothstep(y,1.43,1.53)
+  const chest=T.MathUtils.smoothstep(y,1.02,1.4)
+  breath[offset+1]=.005*chest
+  breath[offset+2]=.006*chest*(1-neck)
+  turn[offset]=neck*(.12*z-.0072*x)
+  turn[offset+2]=neck*(-.12*x-.0072*z)
+ }
+ const indices=new Uint16Array(count)
+ let idx=0
+ for(let i=0;i<count;i++){
+  idx=(idx+header.getUint16(8+n*13+i*2,true))&65535
+  if(idx>=n)throw Error('NPC triangle outside vertex range')
+  indices[i]=idx
+ }
+ geometry.setIndex(new T.BufferAttribute(indices,1))
+ geometry.setAttribute('position',new T.BufferAttribute(pos,3))
+ geometry.setAttribute('normal',new T.BufferAttribute(norm,3))
+ geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
+ geometry.morphTargetsRelative=true
+ geometry.morphAttributes.position=[new T.BufferAttribute(breath,3),new T.BufferAttribute(turn,3)]
+ const map=await new T.TextureLoader().loadAsync('data:image/webp;base64,'+texture)
+ map.colorSpace=T.SRGBColorSpace
+ const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({map,side:part?T.DoubleSide:T.FrontSide,alphaTest:part ? .42 : 0,roughness:.78,emissiveMap:map,emissive:0x747078}))
+ mesh.castShadow=mesh.receiveShadow=true
+ return mesh
+}
+const readyNPC=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
+ resident.add(...parts)
+ resident.visible=true
+ moon.shadow.needsUpdate=true
+ const previous=origin
+ origin=scene
+ shadow(resident.position.x,.009,resident.position.z,.79,.48,.81)
+ origin=previous
+}).catch(error=>console.error('NPC 01 failed to load',error))
+function idleNPC(time){
+ for(const mesh of resident.children){
+  mesh.morphTargetInfluences[0]=Math.sin(time*1.78)*.5+.5
+  mesh.morphTargetInfluences[1]=Math.sin(time*.64)*.65+.18*Math.sin(time*1.17)
+ }
+}
 function clearAt(x,z){
+ if(resident.visible&&Math.hypot(x-resident.position.x,z-resident.position.z)<.49)return false
  if(z>7.5||z< -71.5)return false
  const room=venueAt(x,z)
  if(!room)return true
@@ -736,5 +809,6 @@ renderer.setAnimationLoop(()=>{
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  movePlayer(dt)
+ idleNPC(elapsed)
  renderer.render(scene,camera)
 })
