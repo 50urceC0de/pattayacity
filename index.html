@@ -17,7 +17,24 @@ nav button{position:static;min-height:44px}
 body.sideways #pad{left:max(5%,env(safe-area-inset-top));bottom:7%}
 body.sideways nav{right:max(5%,env(safe-area-inset-bottom));top:6%}
 body.sideways header{left:max(5%,env(safe-area-inset-top))}
+#loading{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 15% 110%,#49133c,transparent 60%),radial-gradient(ellipse at 90% -10%,#103952,transparent 65%),#080819;display:grid;place-items:center;text-align:center}
+#loading>div{width:min(76%,400px)}
+.city{letter-spacing:.45em;font-size:12px;color:#72fff2;font-weight:700}
+#loading strong{display:block;font:italic 1000 clamp(58px,12vw,96px)/1.15 system-ui;letter-spacing:-.06em;text-shadow:2px 3px #bd1975,0 0 28px #fa429377}
+#meter{display:block;appearance:none;border:0;background:#383149;width:100%;height:5px;margin:26px 0 12px;border-radius:9px;overflow:hidden}
+#meter::-webkit-progress-bar{background:#383149}
+#meter::-webkit-progress-value{background:linear-gradient(90deg,#ff48ae,#64fff5)}
+#meter::-moz-progress-bar{background:#64fff5}
+.readout{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+#retry{position:static;margin-top:16px}
 </style>
+<div id="loading" role="status">
+ <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
+ <progress id="meter" max="100" value="0"></progress>
+ <div class="readout"><span id="stage">Preparing the street</span><b id="percent">0%</b></div>
+ <button id="retry" hidden onclick="location.reload()">Retry</button></div>
+</div>
+
 <header><small>PATTAYA CITY</small>SOI 6</header><nav aria-label="Game controls">
 
 <button type="button" id="fullscreen" aria-label="Enter fullscreen" aria-keyshortcuts="F" title="Fullscreen (F)">
@@ -79,6 +96,7 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 <script>
 window.addEventListener('error', function (event) {
   if (!/WebGL context/i.test(event.message || '')) return
+  document.querySelector('#loading')?.remove()
   document.querySelector('#pad').style.display='none'
   document.querySelector('footer').hidden=true
   const button=document.createElement('button')
@@ -92,5 +110,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script type="module" src="./street.js?v=58ce2b62"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=5c7ad577"></script></html>
 

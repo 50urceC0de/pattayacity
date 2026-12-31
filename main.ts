@@ -67,8 +67,143 @@ function paint(w,h,draw){
  t.colorSpace=T.SRGBColorSpace
  return t
 }
+const loading=document.querySelector('#loading')
+const label=document.querySelector('#stage')
+const meter=document.querySelector('#meter')
+const percent=document.querySelector('#percent')
+const ultra=!compact && renderer.capabilities?.maxTextureSize>=8192 && (navigator.deviceMemory??8)>=8
+const quality=ultra?'8K':'4K'
+const streetPhotos=[]
+let playing=false
+const files={
+ "npc1-0.dat": [
+  614181,
+  "b17fa11b4e8d"
+ ],
+ "npc1-1.dat": [
+  161241,
+  "d3a2684cb564"
+ ],
+ "npc3-body0.dat": [
+  850000,
+  "e7ff66c8f86d"
+ ],
+ "npc3-body1.dat": [
+  850000,
+  "2b7f8afd46bc"
+ ],
+ "npc3-body2.dat": [
+  426449,
+  "e3ac2a04bc3d"
+ ],
+ "npc3-eyes0.dat": [
+  55325,
+  "51597f467049"
+ ],
+ "npc3-hair0.dat": [
+  850000,
+  "12d30d3753ca"
+ ],
+ "npc3-hair1.dat": [
+  294173,
+  "87aaaed73431"
+ ],
+ "npc3-jean0.dat": [
+  850000,
+  "55b292789db9"
+ ],
+ "npc3-jean1.dat": [
+  575046,
+  "929261bcffc8"
+ ],
+ "npc3-normal0.dat": [
+  850000,
+  "b3878381ede5"
+ ],
+ "npc3-normal1.dat": [
+  366632,
+  "c6867eacf993"
+ ],
+ "npc3-rough0.dat": [
+  194252,
+  "bbaeb34e9841"
+ ],
+ "npc3-shirt0.dat": [
+  502118,
+  "1011c389370b"
+ ],
+ "npc3-skin0.dat": [
+  850000,
+  "1c699d010bd8"
+ ],
+ "npc3-skin1.dat": [
+  190544,
+  "a26519c09ef7"
+ ],
+ "npc3-ultra0.dat": [
+  850000,
+  "57651079a661"
+ ],
+ "npc3-ultra1.dat": [
+  850000,
+  "f935153251a0"
+ ],
+ "npc3-ultra2.dat": [
+  850000,
+  "1be9c236091e"
+ ],
+ "npc3-ultra3.dat": [
+  850000,
+  "6558587afdf9"
+ ],
+ "npc3-ultra4.dat": [
+  850000,
+  "dd7b307bf87d"
+ ],
+ "npc3-ultra5.dat": [
+  144592,
+  "8853f416ad3c"
+ ]
+}
+const selected=Object.keys(files).filter(f=>!f.startsWith(ultra?'npc3-skin':'npc3-ultra'))
+const total=selected.reduce((s,k)=>s+files[k][0],0)
+let loaded=0,hits=0
+function progress(value,message){
+ meter.value=value
+ percent.textContent=value+'%'
+ label.textContent=message
+}
+const storage=(async()=>{
+ try{return await caches.open('pattayacity-assets-v1')}catch{return null}
+})()
+async function download(file){
+ const [size,version]=files[file]
+ const url='./'+file+'?v='+version
+ const cache=await storage
+ let response=await cache?.match(url).catch(()=>null)
+ let data=response && await response.text()
+ if(data?.length===size)hits++
+ else{
+  response=await fetch(url,{cache:'no-cache'})
+  if(!response.ok)throw Error(file+' '+response.status)
+  data=await response.text()
+  if(data.length!==size)throw Error('Incomplete '+file)
+  if(cache)await cache.put(url,new Response(data)).catch(()=>{})
+ }
+ loaded+=size
+ progress(Math.floor(loaded/total*90),(hits===0?'Downloading assets':hits===selected.length?'Loaded from cache':'Loading assets')+' · '+quality+' · '+(loaded/1e6).toFixed(1)+' / '+(total/1e6).toFixed(1)+' MB')
+ return data
+}
+const downloads=new Map(selected.map(file=>[file,download(file)]))
+async function chunks(name){
+ const keys=selected.filter(f=>f.startsWith('npc3-'+name)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+ return (await Promise.all(keys.map(k=>downloads.get(k)))).join('')
+}
+
 function photo(url,x=1,y=1){
- const t=new T.TextureLoader().load(url)
+ let done,fail
+ streetPhotos.push(new Promise((ok,no)=>{done=ok;fail=no}))
+ const t=new T.TextureLoader().load(url,done,undefined,fail)
  t.colorSpace=T.SRGBColorSpace
  t.wrapS=t.wrapT=T.MirroredRepeatWrapping
  t.repeat.set(x,y);t.anisotropy=4
@@ -687,9 +822,10 @@ window.onblur=()=>{
  release()
  if(document.pointerLockElement===canvas)document.exitPointerLock()
 }
-window.onkeydown=e=>keys.add(e.code)
+window.onkeydown=e=>playing&&keys.add(e.code)
 window.onkeyup=e=>keys.delete(e.code)
 window.onpointerdown=e=>{
+ if(!playing)return
  if((e.target as Element).closest('button'))return
  if(e.pointerType==='mouse'&&e.target===canvas&&!useDrag){
   if(e.button!==0||document.pointerLockElement===canvas)return
@@ -729,9 +865,7 @@ function venueAt(x,z){
 }
 // NPC 01: two game-specific meshes baked from the posed FBX (body and hair).
 async function loadPart(part){
- const response=await fetch('./npc1-'+part+'.dat')
- if(!response.ok)throw Error('NPC asset '+response.status)
- const [packed,texture]=(await response.text()).trim().split('.')
+ const [packed,texture]=(await downloads.get('npc1-'+part+'.dat')).trim().split('.')
  const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
  const data=new Uint8Array(await new Response(stream).arrayBuffer())
@@ -873,13 +1007,27 @@ function accessories(head,torso){
 const pedestrians=[]
 // RadientFaceAI FBX, revision 2e23410. Original UVs and weights, with
 // Rigify twist/finger groups merged into the nearest walking joint.
-async function loadRadient(name,pieces){
- const parts=await Promise.all(Array.from({length:pieces},async(_,i)=>{
-  const r=await fetch('./npc3-'+name+i+'.dat')
-  if(!r.ok)throw Error(name+' asset '+r.status)
-  return r.text()
- }))
- const [packed,base,detail]=parts.join('').split('.')
+// Radiance from the opposing rows of shop lights. Keep it local to Iris
+// so the street's exposure and dark areas are unchanged.
+function shopReflections(){
+ const w=256,h=128,pixels=new Uint16Array(w*h*4)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const a=2*Math.PI*(x/w-.5),e=Math.PI*(y/h-.5)
+  const panel=(angle,height,width,span)=>Math.exp(-(((a-angle)/width)**2+((e-height)/span)**2))
+  const pink=panel(-2.7,.19,.13,.53)*6
+  const cyan=panel(.25,.27,.14,.46)*5
+  const white=panel(1.98,.52,.32,.15)*7+panel(-.9,.65,.4,.1)*4
+  const rgb=[white+pink+.14*cyan,white*.89+pink*.14+cyan*.73,white*.8+.4*pink+cyan,1]
+  for(let i=0;i<4;i++)pixels[(y*w+x)*4+i]=T.DataUtils.toHalfFloat(rgb[i])
+ }
+ const t=new T.DataTexture(pixels,w,h,T.RGBAFormat,T.HalfFloatType)
+ t.mapping=T.EquirectangularReflectionMapping
+ t.needsUpdate=true
+ return t
+}
+const reflections=hdr?shopReflections():null
+async function loadRadient(name){
+ const [packed,base,detail]=(await chunks(name)).split('.')
  const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
  const buffer=await new Response(stream).arrayBuffer()
@@ -914,12 +1062,22 @@ async function loadRadient(name,pieces){
   t.anisotropy=compact?2:4
   return t
  }
- const map=await texture(base)
+ const map=await texture(name==='body'?await chunks(ultra?'ultra':'skin'):base)
  map.colorSpace=T.SRGBColorSpace
- const mat=new T.MeshStandardMaterial({map,roughness:name==='eyes' ? .24 : .76,side:T.DoubleSide})
+ const mat=name==='body'?new T.MeshPhysicalMaterial({
+  map,normalMap:await texture(await chunks('normal')),normalScale:new T.Vector2(.85,.85),
+  roughnessMap:await texture(await chunks('rough')),roughness:.52,
+  ior:1.46,specularIntensity:1,clearcoat:.13,clearcoatRoughness:.28,
+  envMap:reflections,envMapIntensity:.86,side:T.DoubleSide
+ }):new T.MeshStandardMaterial({map,roughness:name==='eyes' ? .24 : .76,side:T.DoubleSide})
  if(detail){
   mat.normalMap=await texture(detail)
   mat.normalScale.setScalar(.55)
+ }
+ if(name==='eyes'||name==='hair'){
+  mat.envMap=reflections
+  mat.envMapIntensity=name==='eyes'?1.1:.35
+  mat.roughness=name==='eyes'?.16:.42
  }
  if(name==='hair'){mat.alphaTest=.37;mat.alphaToCoverage=true}
  const mesh=new T.SkinnedMesh(g,mat)
@@ -1129,14 +1287,16 @@ function idleNPC(time){
  }
  return {resident,stroll,animatedParts,roam,idleNPC,head}
 }
-const readyPair=Promise.all([loadPart(0),loadPart(1)]).then(parts=>{
+const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
+ progress(92,'Preparing characters · '+quality)
+ const parts=await Promise.all([loadPart(0),loadPart(1)])
  const second=parts.map((m,index)=>tailor(m,index===1))
  pedestrians.push(pedestrian(parts,false),pedestrian(second,true))
-}).catch(error=>console.error('Pedestrian load failed',error))
-const readyNPC=readyPair.then(async()=>{
- const meshes=await Promise.all([loadRadient('body',3),loadRadient('jean',2),loadRadient('shirt',1),loadRadient('eyes',1),loadRadient('hair',2)])
+
+ const meshes=await Promise.all([loadRadient('body'),loadRadient('jean'),loadRadient('shirt'),loadRadient('eyes'),loadRadient('hair')])
  pedestrians.push(pedestrian(meshes,false,true))
-}).catch(error=>console.error('Radient FBX load failed',error))
+ downloads.clear()
+})
 function updateCrowd(dt,time){
  for(const npc of pedestrians){
   npc.roam(dt)
@@ -1192,11 +1352,28 @@ function movePlayer(dt){
 }
 
 const clock=new T.Clock(),v=new T.Vector3()
-renderer.setAnimationLoop(()=>{
+readyNPC.then(async()=>{
+ progress(96,'Preparing lights and reflections')
+ await new Promise(resolve=>requestAnimationFrame(()=>resolve()))
+ await renderer.compileAsync?.(scene,camera)
+ renderer.render(scene,camera)
+ progress(100,'Ready')
+ requestAnimationFrame(()=>{
+  loading.remove()
+  release()
+  playing=true
+  renderer.setAnimationLoop(frame)
+ })
+}).catch(error=>{
+ console.error(error)
+ label.textContent='Could not load the street. Check your connection and retry.'
+ document.querySelector('#retry').hidden=false
+})
+function frame(){
  const dt=Math.min(clock.getDelta(),.06)
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  movePlayer(dt)
  updateCrowd(dt,elapsed)
  renderer.render(scene,camera)
-})
+}
