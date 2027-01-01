@@ -36,6 +36,8 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
  #actions button:active,#actions button.active{background:#245e64}
  footer{display:none}
 }
+#seat{top:auto;right:auto;bottom:15%;left:50%;transform:translateX(-50%);min-height:46px;background:#171128ee;border-color:#83ffeb;font-weight:700;z-index:5}
+@media(pointer:coarse){#seat{bottom:8%}}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
@@ -134,6 +136,7 @@ document.addEventListener('touchend',e=>{
  sync()
 })()
 </script>
+<button type="button" id="seat" hidden>Sit</button>
 <div id="actions"><button id="sprint">Run</button><button id="jump">Jump</button></div>
 <div id="pad"><i></i></div><footer>WASD to walk　 /　 Drag to look　 /　 Shift to run</footer>
 <script>
@@ -153,5 +156,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=8fb21d25"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=95369ddd"></script></html>
 

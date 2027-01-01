@@ -1,3 +1,4 @@
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import profile9 from './assets/d0090872-ead6-48b8-8bd2-953af8904452/53c56efd-7ad9-414b-978f-23fe547ab050.json'
 import profile8 from './assets/221a6340-3c7e-4574-ab7b-d44e61b8e09e/7c8db6b2-0f5d-4ebf-8a27-4dbff48ada9e.json'
 import profile7 from './assets/38969fab-b0fc-44ef-9d2c-bfb30700bcfa/beb98d83-068c-494e-91e1-e6ca126ff90a.json'
@@ -437,10 +438,68 @@ function illuminate(p,room,depth){
  reflection.visible=depth<2.5
 }
 
+// A shared upholstery tile with pebbled grain, inset piping and saddle stitches.
+function upholstery(){
+ const n=512,data=new Uint8Array(n*n*4)
+ let seed=12917
+ const noise=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+ const layers=[8,32,128,256].map(size=>({size,values:Float32Array.from({length:size*size},noise)}))
+ function sample({size,values},x,y){
+  const u=x*size/n,v=y*size/n,i=u|0,j=v|0
+  const at=(a,b)=>values[(a%size)+size*(b%size)]
+  const mix=T.MathUtils.lerp
+  return mix(mix(at(i,j),at(i+1,j),u-i),mix(at(i,j+1),at(i+1,j+1),u-i),v-j)
+ }
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const edge=Math.min(x,y,n-1-x,n-1-y)
+  const along=Math.min(x,n-x)<Math.min(y,n-y)?y:x
+  const pore=sample(layers[2],x,y)*.65+sample(layers[3],x,y)*.35
+  let v=161+29*sample(layers[0],x,y)+20*sample(layers[1],x,y)+32*pore+13*noise()
+  v-=Math.max(0,.38-pore)*130
+  v-=72*Math.exp(-(((edge-24)/3)**2))+35*Math.exp(-edge/11)
+  if(edge>=15&&edge<=17&&along%15<10)v=255
+  const i=(x+y*n)*4
+  data[i]=data[i+1]=data[i+2]=Math.min(255,v);data[i+3]=255
+ }
+ const map=new T.DataTexture(data,n,n)
+ map.colorSpace=T.SRGBColorSpace
+ map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter
+ map.magFilter=T.LinearFilter;map.anisotropy=4;map.needsUpdate=true
+ return map
+}
+const leather=upholstery()
+const hideMaterial=new T.MeshStandardMaterial({map:leather,bumpMap:leather,bumpScale:.0025,roughness:.47})
+const frameMaterial=new T.MeshStandardMaterial({map:timber,roughness:.39})
+const metalMaterial=new T.MeshStandardMaterial({metalness:.42,roughness:.25})
+const rounded=new RoundedBoxGeometry(1,1,1,2,.105)
+const rail=new T.CylinderGeometry(.5,.5,1,20)
+const seats=[]
+function furnitureBatch(parent){
+ const groups=new Map()
+ function place(material,x,y,z,w,h,d,color){
+  if(!groups.has(material))groups.set(material,[])
+  temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.updateMatrix()
+  groups.get(material).push([temp.matrix.clone(),color])
+ }
+ function finish(){
+  for(const [mat,items] of groups){
+   const mesh=new T.InstancedMesh(mat===metalMaterial?rail:rounded,mat,items.length)
+   items.forEach(([matrix,color],i)=>{
+    mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))
+   })
+   mesh.receiveShadow=true
+   parent.add(mesh)
+  }
+ }
+ return {place,finish}
+}
+
 function fitRoom(i,k,color,logo,side,z){
  const club=k%3===0||k===2, pool=!club&&k%2===0
  const level=club ? .44:.19
  const obstacles=[]
+ const {place,finish}=furnitureBatch(origin)
+ const dye=club?0xc15367:pool?0x378783:0xbd7046
  const venue={front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
@@ -467,11 +526,22 @@ function fitRoom(i,k,color,logo,side,z){
   if(club)solid(dir*2.65,1.15,2.78,.4)
   // Upholstered booths and brass pedestal tables
   const depth=club?4.35:3.33
-  fixture(dir*3.22,.27,depth,1.08,.54,2.76,club?0x984260:0x81503c)
-  box(dir*3.68,level+.83,-depth,.21,.78,2.76,0x65374b)
-  for(let j=-1;j<=1;j++)box(dir*3.21,level+.55,-depth+j*.9,.9,.11,.86,0x9d4d53)
+  solid(dir*3.22,depth,1.08,2.76)
+  shadow(dir*3.22,level+.01,-depth,1.68,3.5,.72)
+  place(frameMaterial,dir*3.21,level+.14,-depth,1,.26,2.72,0xb69177)
+  place(hideMaterial,dir*3.21,level+.31,-depth,1.06,.21,2.76,dye)
+  for(let j=-1;j<=1;j++){
+   const lane=depth+j*.87
+   place(hideMaterial,dir*3.11,level+.46,-lane,.84,.15,.85,dye)
+   place(hideMaterial,dir*3.63,level+.80,-lane,.23,.88,.86,dye)
+   for(const h of [.74,1.04])for(const offset of [-.21,.21])
+    place(hideMaterial,dir*3.516,level+h,-lane+offset,.025,.045,.045,0x533238)
+   seats.push({sofa:true,x:side*(5+lane),z:z+side*dir*3.14,top:level+.535,
+    yaw:side*dir>0?Math.PI:0,range:1.98})
+  }
+  for(const end of [-1,1])place(hideMaterial,dir*3.2,level+.56,-depth+end*1.34,1,.49,.11,dye)
   box(dir*2.05,level+.39,-depth,.095,.78,.095,0xcda470)
-  fixture(dir*2.05,.8,depth,.79,.075,1.26,0xbd8358)
+  solid(dir*2.05,depth,.79,1.26);place(frameMaterial,dir*2.05,level+.8,-depth,.79,.075,1.26,0xffedda)
   box(dir*2.05,level+.945,-depth,.13,.21,.13,0xffcf83,true)
   box(dir*2.05,2.84,-depth,.026,.62,.026,0x524453)
   box(dir*2.05,2.52,-depth,.46,.09,.46,0xffd596,true)
@@ -504,10 +574,14 @@ function fitRoom(i,k,color,logo,side,z){
    if(j===0||pool&&Math.abs(j)===1)continue
    solid(j,5.96,.56,.57)
    shadow(j,level+.012,-5.96,.94,.82,.72)
-   box(j,.59,-5.96,.075,.8,.075,0x98919d)
-   box(j,.225,-5.96,.43,.07,.43,0x241e30)
-   box(j,1,-5.96,.52,.14,.48,0xb72442)
-   box(j,1.22,-5.74,.5,.37,.07,0x681830)
+   place(metalMaterial,j,level+.038,-5.96,.51,.076,.51,0x595461)
+   place(metalMaterial,j,level+.39,-5.96,.085,.72,.085,0xd3b08a)
+   place(metalMaterial,j,level+.24,-6.14,.36,.035,.36,0xb09980)
+   place(frameMaterial,j,level+.70,-5.96,.54,.09,.52,0xb58a66)
+   place(hideMaterial,j,level+.79,-5.96,.56,.14,.53,dye)
+   for(const offset of [-.18,.18])place(metalMaterial,j+offset,level+.89,-5.725,.035,.42,.035,0xe0bf8e)
+   place(hideMaterial,j,level+1.12,-5.71,.55,.39,.115,dye)
+   seats.push({sofa:false,x:side*10.96,z:z+side*j,top:level+.86,yaw:side*Math.PI/2,angle:Math.PI-Math.sign(j)*.73,range:1.38})
   }
   if(pool){
    fixture(0,.44,4.75,1.34,.88,2.36,0x321c22)
@@ -519,6 +593,7 @@ function fitRoom(i,k,color,logo,side,z){
    }
   }
  }
+ finish()
 }
 const ballGeo=new T.SphereGeometry(.042,10,7)
 const woofer=paint(128,128,c=>{
@@ -722,15 +797,64 @@ const viewButton=document.querySelector('#viewMode')
 const jumpButton=document.querySelector('#jump')
 const runButton=document.querySelector('#sprint')
 let player,firstPerson=false,jumpHeight=0,jumpSpeed=0,armLength=3.05,sprintTouch=-1
+const seatButton=document.querySelector('#seat')
+let seated=null
+const standPoint=new T.Vector3()
+const standRotation=new T.Euler()
+function nearestSeat(){
+ if(jumpHeight||jumpSpeed)return null
+ let best=null,score=Infinity
+ for(const seat of seats){
+  const dx=seat.x-playerEye.x,dz=seat.z-playerEye.z
+  const dist=dx*dx+dz*dz
+  if(dist>seat.range*seat.range||dist>=score)continue
+  if(seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
+  if(!seat.sofa&&dx*Math.sin(seat.yaw)<0)continue
+  score=dist;best=seat
+ }
+ return best
+}
+function seatHint(){
+ const seat=seated||nearestSeat()
+ seatButton.hidden=!seat
+ if(!seat)return
+ const text=(seated?'Stand up':seat.sofa?'Sit on sofa':'Sit on chair')+(compact?'':'  [E]')
+ if(seatButton.textContent!==text)seatButton.textContent=text
+}
+function toggleSeat(){
+ if(!playing)return
+ if(seated){
+  seated=null
+  playerEye.copy(standPoint)
+  camera.rotation.copy(standRotation)
+  player.resident.rotation.y=camera.rotation.y+Math.PI
+ }else{
+  const seat=nearestSeat()
+  if(!seat)return
+  standPoint.copy(playerEye)
+  standRotation.copy(camera.rotation)
+  seated=seat
+  armLength=3.05
+  playerEye.set(seat.x,seat.top+1.60-.88,seat.z)
+  player.resident.rotation.y=seat.yaw
+  camera.rotation.set(firstPerson?-.08:-.22,seat.yaw+(firstPerson?Math.PI:seat.sofa?-.72:seat.angle),0,'YXZ')
+ }
+ release()
+ seatHint()
+ updatePlayer(0,0,0)
+}
+seatButton.onclick=()=>{seatButton.blur();toggleSeat()}
+
 function switchCamera(){
  if(!playing)return
  firstPerson=!firstPerson
+ if(seated)camera.rotation.y=seated.yaw+(firstPerson?Math.PI:seated.sofa?-.72:seated.angle)
  viewButton.textContent=firstPerson?'Third person':'First person'
  camera.rotation.x=T.MathUtils.clamp(camera.rotation.x,-1.1,firstPerson?1.3:.34)
  updatePlayer(0,0,0)
 }
 function jump(){
- if(playing&&jumpHeight===0&&jumpSpeed===0)jumpSpeed=4.85
+ if(playing&&!seated&&jumpHeight===0&&jumpSpeed===0)jumpSpeed=4.85
 }
 viewButton.onclick=()=>{viewButton.blur();switchCamera()}
 jumpButton.onclick=()=>{jumpButton.blur();jump()}
@@ -762,7 +886,9 @@ function updatePlayer(dt,dx,dz){
  resident.position.set(playerEye.x,playerEye.y-1.60+jumpHeight,playerEye.z)
  footShadow.position.y=.009-jumpHeight/resident.scale.y
  footShadow.material.opacity=.81-.39*jumpHeight
- walkPose(distance,speed,jumpHeight)
+ footShadow.visible=!seated
+ if(seated)player.sitPose()
+ else walkPose(distance,speed,jumpHeight)
  idleNPC(elapsed)
  if(firstPerson){
   resident.visible=false
@@ -777,6 +903,10 @@ function updatePlayer(dt,dx,dz){
  // Pull in before the camera crosses a wall, counter, floor or ceiling.
  for(let d=.12;d<=3.12;d+=.1){
   const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
+  if(seated){
+   if(Math.abs(x)>13.6||Math.abs(z-venueAt(seated.x,seated.z).z)>3.55||y<.65||y>3.05){limit=Math.max(0,d-.12);break}
+   continue
+  }
   if(z>9.8||z< -73.8||y<playerEye.y-1.28||Math.abs(x)>4.55&&(y>3.02||!clearScenery(x,z))){
    limit=Math.max(0,d-.16)
    break
@@ -848,6 +978,7 @@ window.onblur=()=>{
 }
 window.onkeydown=e=>{
  if(!playing||e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.code==='KeyE'){if(!e.repeat)toggleSeat();return}
  if(e.code==='Space'){
   if(e.target?.tagName==='BUTTON'&&document.pointerLockElement!==canvas)return
   e.preventDefault()
@@ -1576,6 +1707,16 @@ function walkPose(distance,speed,air=0){
  }
  walker.position.copy(pelvis.position)
 }
+function sitPose(){
+ pelvis.position.set(0,0,0)
+ for(const {hip,knee,ankle,arm,elbow} of limbs){
+  hip.rotation.x=-1.52
+  knee.rotation.x=1.66
+  ankle.rotation.x=-.14
+  arm.rotation.x=-.32
+  elbow.rotation.x=-.91
+ }
+}
 function roam(dt){
  if(!resident.visible)return
  const p=resident.position,s=stroll,g=s.goal
@@ -1681,7 +1822,7 @@ function idleNPC(time){
   walker.add(head)
   accessories(head,walker)
  }
- return {resident,stroll,animatedParts,roam,idleNPC,head,walkPose,
+ return {resident,stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
@@ -1733,7 +1874,7 @@ let elapsed=0
 function movePlayer(dt){
  elapsed+=dt
  const p=playerEye
- const travel=dt*((sprintTouch!==-1||keys.has('ShiftLeft')||keys.has('ShiftRight'))?5:2.4)
+ const travel=seated?0:dt*((sprintTouch!==-1||keys.has('ShiftLeft')||keys.has('ShiftRight'))?5:2.4)
  // Short steps let the player slide around corners without crossing thin rails.
  const steps=Math.ceil(travel/.09)||1
  for(let step=0;step<steps;step++){
@@ -1747,7 +1888,7 @@ function movePlayer(dt){
  }
  const room=venueAt(p.x,p.z),depth=Math.abs(p.x)-5
  const rise=.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
- p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
+ if(!seated)p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
  const inside=room&&depth>0
  const title=inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'POOL LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
@@ -1788,6 +1929,7 @@ function frame(){
  const oldX=playerEye.x,oldZ=playerEye.z
  movePlayer(dt)
  updatePlayer(dt,playerEye.x-oldX,playerEye.z-oldZ)
+ seatHint()
  updateCrowd(dt,elapsed)
  renderer.render(scene,camera)
 }
