@@ -2409,7 +2409,7 @@ function idleNPC(time){
   walker.add(head)
   accessories(head,walker)
  }
- return {resident,limbs,stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
+ return {resident,limbs,reach:greetingReach(model?.id??(third?3:1)),stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
@@ -2434,9 +2434,116 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  downloads.clear()
 })
-function updateCrowd(dt,time){
+// Forearm-to-fingertip offsets measured in each mesh's bind pose.
+function greetingReach(id){
+ if(id<=2)return new T.Vector3(.012,-.362,.152)
+ if(id<=4)return new T.Vector3(.198,-.345,0)
+ return id===5?new T.Vector3(.441,0,.061):new T.Vector3(.36,0,.057)
+}
+let greeting=null,greetingDelay=0
+function endGreeting(g){
+ g.limb.arm.quaternion.copy(g.restArm)
+ g.limb.elbow.quaternion.copy(g.restElbow)
+ g.npc.stroll.speed=0
+ g.npc.stroll.pause=.25
+ g.npc.stroll.blocked=0
+ g.npc.wait=22+Math.random()*13
+ greetingDelay=5+Math.random()*4
+ greeting=null
+}
+function beginGreeting(npc){
+ const actor=npc.resident
+ const toward=actor.position.clone().sub(player.resident.position)
+ const right=new T.Vector3(1,0,0).applyQuaternion(player.resident.quaternion)
+ const sign=right.dot(toward)>=0?1:-1
+ const across=new T.Vector3(-toward.z,0,toward.x)
+ const side=across.dot(right)*sign>=0?1:-1
+ const limb=npc.limbs[side===1?1:0]
+ const restArm=limb.arm.quaternion.clone(),restElbow=limb.elbow.quaternion.clone()
+ const reach=npc.reach.clone();reach.x*=side
+ greeting={npc,limb,restArm,restElbow,side,sign,reach,age:0,tap:0,withdraw:0}
+}
+function stepGreeting(g,dt,allowed){
+ const {npc,limb,restArm,restElbow,side,sign,reach}=g
+ const actor=npc.resident,p=actor.position
+ const {arm,elbow}=limb
+ const x=playerEye.x-p.x,z=playerEye.z-p.z,d=Math.hypot(x,z)
+ g.age+=dt
+ if(!g.withdraw&&(!allowed||d>1.92||g.age>3.6||g.tap&&d>.79))g.withdraw=1
+ if(g.withdraw){
+  const k=1-Math.exp(-18*dt)
+  arm.quaternion.slerp(restArm,k);elbow.quaternion.slerp(restElbow,k)
+  g.withdraw+=dt
+  if(g.withdraw>=1.27)endGreeting(g)
+  return
+ }
+ const delta=Math.atan2(x,z)-actor.rotation.y
+ const turn=Math.atan2(Math.sin(delta),Math.cos(delta))
+ actor.rotation.y+=T.MathUtils.clamp(turn,-dt*5,dt*5)
+ if(!g.tap){
+  const step=Math.min(Math.max(0,d-.66),dt*.94*Math.max(0,Math.cos(turn)))
+  // Approach slightly from the shoulder side for shorter arms.
+  const lateral=sign*(-x*Math.cos(player.resident.rotation.y)+z*Math.sin(player.resident.rotation.y))
+  const shift=reach.length()<.38&&lateral<.34&&d<1.28&&Math.abs(turn)<.42
+  const stride=shift?Math.min(step,.36*dt):step
+  const slide=shift?Math.min(.58*dt,.34-lateral)*side:0
+  const nx=p.x+(x*stride+z*slide)/(d||1),nz=p.z+(z*stride-x*slide)/(d||1)
+  if((step>0||slide)&&(Math.abs(nx)>3.88||nz>7||nz< -71||pedestrians.some(other=>{
+   const q=other.resident.position
+   return other!==npc&&Math.hypot(q.x-nx,q.z-nz)<.76
+  }))){endGreeting(g);return}
+  p.set(nx,p.y,nz)
+  const moved=Math.hypot(stride,slide)
+  npc.walkPose(moved,moved/Math.max(dt,.001))
+  if(shift||d>.674||Math.abs(turn)>.12)return
+  npc.walkPose(0,0)
+  restArm.copy(arm.quaternion);restElbow.copy(elbow.quaternion)
+  g.anchor=playerEye.clone()
+ }
+ if(playerEye.distanceTo(g.anchor)>.115){g.withdraw=1;return}
+ g.tap+=dt
+ // Solve a two-bone reach to the outer surface of Arin's shoulder.
+ const target=new T.Vector3(sign*.19,1.455,-.035)
+ player.resident.localToWorld(target)
+ const surface=new T.Vector3(p.x-target.x,0,p.z-target.z).normalize()
+ target.addScaledVector(surface,.072+.023*Math.sin(g.tap*15)**2)
+ actor.worldToLocal(target)
+ const direction=target.sub(arm.position)
+ const span=direction.length(),a=elbow.position.length(),b=reach.length()
+ if(span>a+b+.045){g.withdraw=1;return}
+ direction.normalize()
+ const length=Math.min(a+b-.002,Math.max(.21,span))
+ const along=(length*length+a*a-b*b)/(2*length)
+ const upper=new T.Vector3(side*.68,-1,0)
+ upper.addScaledVector(direction,-upper.dot(direction)).normalize()
+ upper.multiplyScalar(Math.sqrt(Math.max(0,a*a-along*along))).addScaledVector(direction,along)
+ const shoulderQ=new T.Quaternion().setFromUnitVectors(elbow.position.clone().normalize(),upper.clone().normalize())
+ const forearm=direction.multiplyScalar(length).sub(upper).normalize().applyQuaternion(shoulderQ.clone().invert())
+ const elbowQ=new T.Quaternion().setFromUnitVectors(reach.clone().normalize(),forearm)
+ const weight=T.MathUtils.smoothstep(g.tap,.07,.52)*(1-T.MathUtils.smoothstep(g.tap,.94,1.4))
+ arm.quaternion.copy(restArm).slerp(shoulderQ,weight)
+ elbow.quaternion.copy(restElbow).slerp(elbowQ,weight)
+ if(g.tap>=1.4)endGreeting(g)
+}
+function chooseGreeting(dt){
+ const allowed=playing&&!!player&&!match&&!seated&&!jumpHeight&&!jumpSpeed&&Math.abs(playerEye.x)<4.12
+ greetingDelay=Math.max(0,greetingDelay-dt)
  for(const npc of pedestrians){
-  npc.roam(dt)
+  npc.wait=Math.max(0,(npc.wait||0)-dt)
+  const p=npc.resident.position
+  const distance=Math.hypot(playerEye.x-p.x,playerEye.z-p.z)
+  if(distance>2.15)npc.passed=false
+  if(!allowed||greeting||greetingDelay||npc.wait||npc.passed||!npc.resident.visible||distance>1.55)continue
+  npc.passed=true
+  if(Math.random()<.68)beginGreeting(npc)
+ }
+ return allowed
+}
+function updateCrowd(dt,time){
+ const allowed=chooseGreeting(dt)
+ for(const npc of pedestrians){
+  if(greeting?.npc===npc)stepGreeting(greeting,dt,allowed)
+  else npc.roam(dt)
   npc.idleNPC(time)
   if(!npc.animatedParts.length)continue
   npc.head.rotation.y=.12*npc.animatedParts[1].morphTargetInfluences[1]
