@@ -1,3 +1,4 @@
+import harpyProfile from './assets/aa38a955-543f-468d-85a6-46c63e0085d9/24be94d8-ddb5-477c-bd23-1d3956b740b3.json'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import profile9 from './assets/d0090872-ead6-48b8-8bd2-953af8904452/53c56efd-7ad9-414b-978f-23fe547ab050.json'
 import profile8 from './assets/221a6340-3c7e-4574-ab7b-d44e61b8e09e/7c8db6b2-0f5d-4ebf-8a27-4dbff48ada9e.json'
@@ -88,10 +89,11 @@ let playing=false
 const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7,profile8,profile9]
 const files={}
 function paths(id,part){
+ if(id==='harpy')return harpyProfile.parts[part].map(entry=>entry[0])
  const owner=profiles[id-1].sharedWith||id
  return profiles[owner-1].parts[part].map(entry=>entry[0])
 }
-for(const profile of profiles){
+for(const profile of [...profiles,harpyProfile]){
  for(const [part,entries] of Object.entries(profile.parts)){
   if(part===(ultra?'skin':'ultra'))continue
   for(const [file,size,version] of entries)files[file]=[size,version]
@@ -1925,8 +1927,8 @@ function shopReflections(){
  return t
 }
 const reflections=hdr?shopReflections():null
-async function loadCharacterPart(name,id=3,shared=null,localData=null){
- const [packed,base,detail]=(localData??await chunks(name,id)).split('.')
+async function loadCharacterPart(name,id=3,shared=null){
+ const [packed,base,detail]=(await chunks(name,id)).split('.')
  const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
  const buffer=await new Response(stream).arrayBuffer()
@@ -2569,48 +2571,11 @@ function idleNPC(time){
  return {resident,limbs,walker,lip:new T.Vector3(0,...lip),reach:greetingReach(model?.id??(third?3:1)),stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
 }
-// Optional local character pack. No model data is sent to a server.
-async function addHarpy(file){
- if(file.size!==1092274)throw Error('Choose the Harpy.npc file')
- const bytes=await file.arrayBuffer()
- const digest=await crypto.subtle.digest('SHA-256',bytes)
- if(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')!=='3cda2eb50c59ceb5e28e8ea0de278164dfe0924c70891e588f457753777aadea')throw Error('Choose the original Harpy.npc file')
- const mesh=await loadCharacterPart('harpy','harpy',null,new TextDecoder().decode(bytes))
- const model={id:'harpy',profile:{title:'HARPY',spawn:[1.52,.009,.78,-.42],goal:[2.18,-8.25],pause:5},hip:[.891,-.014],knee:[-.414,-.009],foot:[-.387,-.026],shoulder:[.132,1.365,.016],elbow:[.093,-.248,-.021],neck:[1.46,.018]}
+async function addHarpy(){
+ const mesh=await loadCharacterPart('harpy','harpy')
+ const model={id:'harpy',profile:harpyProfile,hip:[.891,-.014],knee:[-.414,-.009],foot:[-.387,-.026],shoulder:[.132,1.365,.016],elbow:[.093,-.248,-.021],neck:[1.46,.018]}
  const npc=pedestrian([mesh],false,true,false,model)
  pedestrians.push(npc)
-}
-async function localCharacter(){
- const key='./local-harpy-v1'
- let cache
- try{
-  cache=await caches.open('pattayacity-local-v1')
-  const stored=await cache.match(key)
-  if(stored){await addHarpy(await stored.blob());return}
- }catch{await cache?.delete(key).catch(()=>{})}
- if(typeof location==='undefined'||new URLSearchParams(location.search).get('harpy')!=='1')return
- const picker=document.querySelector('#localNPC'),choose=document.querySelector('#chooseNPC'),skip=document.querySelector('#skipNPC')
- label.textContent='Load Harpy.npc from your device'
- choose.hidden=skip.hidden=false
- await new Promise(done=>{
-  skip.onclick=()=>done(true)
-  choose.onclick=()=>picker.click()
-  picker.onchange=async()=>{
-   const file=picker.files?.[0]
-   if(!file)return
-   choose.disabled=skip.disabled=true
-   try{
-    await addHarpy(file)
-    try{await cache?.put(key,new Response(file))}catch{}
-    done(true)
-   }catch(e){
-    label.textContent=e.message
-    picker.value=''
-    choose.disabled=skip.disabled=false
-   }
-  }
- })
- choose.hidden=skip.hidden=true
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
  progress(92,'Preparing characters · '+quality)
@@ -2632,7 +2597,7 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  pedestrians.push(pedestrian(naraMeshes,false,true,false,{...kit[1],id:8}))
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
- await localCharacter()
+ await addHarpy()
  downloads.clear()
 })
 // Forearm-to-fingertip offsets measured in each mesh's bind pose.
