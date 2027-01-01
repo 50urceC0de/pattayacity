@@ -1,3 +1,4 @@
+import profile7 from './assets/38969fab-b0fc-44ef-9d2c-bfb30700bcfa/beb98d83-068c-494e-91e1-e6ca126ff90a.json'
 import profile1 from './assets/4934f259-1f33-4d00-a5de-085b8846ae22/c655aecc-97fe-4967-b47f-98493f149e62.json'
 import profile2 from './assets/ae0b718d-6053-4c1e-9bdb-692aa079d76f/3437a11c-a995-424a-8053-17315dbee924.json'
 import profile3 from './assets/e70f2552-cb03-4b9e-acf8-196086444034/bb48c54b-0471-4461-88f9-cddd39620f43.json'
@@ -81,7 +82,7 @@ const ultra=!compact && renderer.capabilities?.maxTextureSize>=8192 && (navigato
 const quality=ultra?'8K':'4K'
 const streetPhotos=[]
 let playing=false
-const profiles=[profile1,profile2,profile3,profile4,profile5,profile6]
+const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7]
 const files={}
 function paths(id,part){
  const owner=profiles[id-1].sharedWith||id
@@ -1142,6 +1143,86 @@ function kitOutfit(mat,lin){
  }
 }
 
+// Arin uses the Quaternius male rig. Each copy owns its deformed vertices
+// and materials, while the underlying skin, hair and eye maps stay shared.
+function arinParts(source){
+ return source.map(original=>{
+  const g=original.geometry.clone(),mat=original.material.clone()
+  const p=g.attributes.position,smooth=T.MathUtils.smoothstep
+  for(let i=0;i<p.count;i++){
+   let x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+   const jaw=smooth(y,1.535,1.58)*(1-smooth(y,1.595,1.67))
+   x*=1+.135*jaw
+   z+=.008*jaw*smooth(z,.01,.06)
+   if(original.name==='parted'){
+    const crown=smooth(y,1.71,1.8)
+    y+=crown*(.03+.012*Math.cos(72*x))
+    x+=.026*crown
+    z+=.021*crown
+   }
+   if(original.name==='kai'){
+    const coat=smooth(y,.89,1.04)*(1-smooth(y,1.43,1.52))*(1-smooth(Math.abs(x),.17,.24))
+    x*=1+.115*coat
+    z*=1+.15*coat
+    const leg=smooth(y,.095,.2)*(1-smooth(y,.73,.92))
+    x+=(x-Math.sign(x)*.082)*leg*.17
+    z*=1+.15*leg
+    if(y<.15){
+     const shoe=1-smooth(y,.085,.15)
+     x+=(x-Math.sign(x)*.082)*shoe*.17
+     z*=1+shoe*.095
+     y+=.012*shoe*smooth(y,.014,.045)
+    }
+   }
+   p.setXYZ(i,x,y,z)
+  }
+  g.computeVertexNormals()
+  if(original.name==='parted')mat.color.set(0x281d20)
+  if(original.name==='kai'){
+   mat.color.set(0xedbda3)
+   mat.customProgramCacheKey=()=>'arin-bomber-1'
+   mat.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 vCut;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     vCut=position;
+    `)
+    shader.fragmentShader='varying vec3 vCut;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     float h=vCut.y;
+     float ax=abs(vCut.x);
+     float collar=1.474+0.07*smoothstep(0.0,0.079,ax);
+     float coverage=1.0-smoothstep(-0.002,0.002,max(h-collar,ax-0.704));
+     float opening=0.034+0.054*smoothstep(1.1,1.5,h);
+     float frontPanel=step(0.0,vCut.z);
+     float zipper=abs(ax-opening);
+     vec3 trim=vec3(0.95,0.48,0.11);
+     vec3 charcoal=vec3(0.022,0.026,0.05);
+     vec3 jacket=vec3(0.32,0.016,0.047);
+     if(ax>0.25)jacket*=0.69;
+     if(ax>0.65||h<1.03)jacket=charcoal;
+     if(abs(ax-0.672)<0.006||abs(h-1.012)<0.005)jacket=trim;
+     if(frontPanel>0.5){
+      if(ax<opening)jacket=vec3(0.82,0.74,0.60);
+      if(zipper<0.004)jacket=trim;
+      if(length(vec2(vCut.x-0.112,h-1.343))<0.021)jacket=trim;
+     }
+     vec3 dye=h>0.985?jacket:charcoal;
+     if(h<0.138)dye=h<0.024?vec3(0.67,0.59,0.48):vec3(0.047,0.022,0.017);
+     diffuseColor.rgb=mix(diffuseColor.rgb,dye,coverage);
+    `).replace('#include <roughnessmap_fragment>',`
+     #include <roughnessmap_fragment>
+     roughnessFactor=mix(roughnessFactor,h<0.138?0.31:(h>0.985?0.46:0.78),coverage);
+    `)
+   }
+  }
+  const part=new T.SkinnedMesh(g,mat)
+  part.name='arin-'+original.name
+  part.receiveShadow=true
+  part.frustumCulled=false
+  return part
+ })
+}
+
 function pedestrian(parts,second,third=false,mali=false,model=null){
 const resident=new T.Group()
 const profile=profiles[(model?.id??(mali?4:third?3:second?2:1))-1]
@@ -1304,13 +1385,14 @@ function roam(dt){
   }
   for(const [i,side] of [-1,1].entries()){
    if(model){
-    limbs[i].arm.rotation.z=-side*(model.id===5?1.43:1.36)
+    limbs[i].arm.rotation.z=-side*(model.id===6?1.36:model.id===7?1.37:1.43)
     limbs[i].elbow.rotation.z=-side*.112
     continue
    }
    limbs[i].arm.rotation.z=-side*.352
    limbs[i].elbow.rotation.z=-side*.15
   }
+  if(model?.id===7)resident.scale.set(1.055,1.032,1.055)
   if(mali){
    resident.scale.set(.965,.943,.97)
    stroll.pace=.94
@@ -1360,10 +1442,13 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
 
  const meshes=await Promise.all([loadCharacterPart('body'),loadCharacterPart('jean'),loadCharacterPart('shirt'),loadCharacterPart('eyes'),loadCharacterPart('hair')])
  pedestrians.push(pedestrian(meshes,false,true),pedestrian(maliParts(meshes),false,true,true))
+ let arin
  for(const model of kit){
   const parts=await Promise.all(model.parts.map(name=>loadCharacterPart(name,model.id)))
+  if(model.id===5)arin=arinParts(parts)
   pedestrians.push(pedestrian(parts,false,true,false,model))
  }
+ pedestrians.push(pedestrian(arin,false,true,false,{...kit[0],id:7}))
  downloads.clear()
 })
 function updateCrowd(dt,time){
