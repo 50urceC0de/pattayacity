@@ -584,18 +584,156 @@ function fitRoom(i,k,color,logo,side,z){
    seats.push({sofa:false,x:side*10.96,z:z+side*j,top:level+.86,yaw:side*Math.PI/2,angle:Math.PI-Math.sign(j)*.73,range:1.38})
   }
   if(pool){
-   fixture(0,.44,4.75,1.34,.88,2.36,0x321c22)
-   box(0,level+.9,-4.75,1.19,.036,2.18,0x168271)
-   for(const dir of [-1,1])box(dir*.625,level+.927,-4.75,.09,.09,2.35,0x926450)
-   for(let j=0;j<6;j++){
-    const ball=new T.Mesh(ballGeo,new T.MeshPhongMaterial({color:colors[j]}))
-    ball.position.set(rand()-.5,level+.96,-4-rand()*1.5);origin.add(ball)
-   }
+   solid(0,4.75,1.34,2.36)
+   shadow(0,level+.01,-4.75,1.93,3.1,.78)
+   makeTable(venue,level)
   }
  }
  finish()
 }
-const ballGeo=new T.SphereGeometry(.042,10,7)
+// Club-sized snooker, in metres. Table coordinates are X along the baize, Z across.
+const L=1.07,W=.535,R=.019
+const holes=[-L,0,L].flatMap(x=>[-W,W].map(z=>({x,z})))
+const ballNames=['White','Red','Yellow','Green','Brown','Blue','Pink','Black']
+const paints=[0xfff6dc,0xd50a21,0xffcd09,0x008340,0x8f401c,0x124ed7,0xff79ac,0x111019]
+const finishes=paints.map(color=>new T.MeshPhongMaterial({color,shininess:95,specular:0xffffff}))
+const sphere=new T.SphereGeometry(R,24,16)
+function surface(wood){
+ const n=1024,bytes=new Uint8Array(n*n*4)
+ let seed=701
+ const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5
+ const streak=Float32Array.from({length:2048},rnd)
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const p=y+7*Math.sin(x*.008+y*.017)+4*Math.sin(x*.015-y*.013)
+  const grain=17*Math.sin(p*.12)+9*Math.sin(p*.8)+23*streak[(p+1024|0)%2048]+12*rnd()
+  const nap=35*rnd()+6*Math.sin(x*2.1+y*1.4)+4*Math.sin(y*.09)+3*Math.sin(x*.03+y*.017)
+  const i=(y*n+x)*4
+  bytes[i]=wood?119+grain:17+nap*.5
+  bytes[i+1]=wood?53+grain*.59:121+nap
+  bytes[i+2]=wood?26+grain*.33:80+nap*.72
+  bytes[i+3]=255
+ }
+ const t=new T.DataTexture(bytes,n,n)
+ t.colorSpace=T.SRGBColorSpace;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.anisotropy=4;t.needsUpdate=true
+ return new T.MeshPhongMaterial({map:t,bumpMap:t,bumpScale:wood?.0007:.0012,shininess:wood?35:4,specular:wood?0x705546:0x060907})
+}
+const baize=surface(false),walnut=surface(true)
+const trim=new T.MeshPhongMaterial({color:0xdab276,specular:0xffedcf,shininess:48})
+const pocket=new T.MeshBasicMaterial({color:0x080609})
+const ink=new T.MeshBasicMaterial({color:0xeffad5,transparent:true,opacity:.68})
+const contact=new T.MeshBasicMaterial({color:0x001511,transparent:true,opacity:.49,depthWrite:false})
+const ring=new T.TorusGeometry(.055,.007,8,32)
+const cueDisc=new T.CircleGeometry(1,32)
+function part(parent,g,m,x,y,z){
+ const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);parent.add(mesh);return mesh
+}
+function flat(parent,m,x,y,z,r){
+ const o=part(parent,cueDisc,m,x,y,z);o.rotation.x=-Math.PI/2;o.scale.setScalar(r);return o
+}
+function line(parent,points,material){
+ const o=new T.Line(new T.BufferGeometry().setFromPoints(points),material);parent.add(o);return o
+}
+function makeTable(venue,level){
+ const root=new T.Group()
+ root.position.set(0,level+.92,-4.75);root.rotation.y=Math.PI/2;venue.front.add(root)
+ const block=(m,x,y,z,w,h,d)=>part(root,rounded,m,x,y,z).scale.set(w,h,d)
+ block(walnut,0,-.153,0,2.34,.22,1.26)
+ block(trim,0,-.223,0,2.345,.014,1.265)
+ block(baize,0,-.04,0,2.21,.08,1.14)
+ for(const i of [-1,1]){
+  for(const j of [-1,1]){
+   for(const [y,h,r,m] of [[-.57,.67,.091,walnut],[-.87,.1,.12,trim],[-.37,.043,.112,trim],[-.31,.09,.124,walnut]])
+    part(root,rail,m,i*.93,y,j*.43).scale.set(r*2,h,r*2)
+   block(baize,i*.532,.009,j*(W+.018),.96,.038,.036)
+   block(walnut,i*.545,-.014,j*.606,1.016,.091,.085)
+   block(trim,i*.545,.033,j*.606,.995,.003,.004)
+   for(const x of [.264,.533,.803])flat(root,ink,i*x,.034,j*.606,.007)
+  }
+  block(baize,i*(L+.018),.009,0,.036,.038,.965)
+  block(walnut,i*1.142,-.014,0,.086,.091,1.04)
+  block(trim,i*1.142,.033,0,.004,.003,.99)
+ }
+ for(const {x,z} of holes){
+  flat(root,pocket,x,.012,z,.056)
+  part(root,ring,hideMaterial,x,.017,z).rotation.x=Math.PI/2
+ }
+ const whiteLine=new T.LineBasicMaterial({color:0xe3edd6,transparent:true,opacity:.68})
+ line(root,[new T.Vector3(-.65,.001,-W),new T.Vector3(-.65,.001,W)],whiteLine)
+ line(root,Array.from({length:65},(_,i)=>new T.Vector3(-.65-.17*Math.sin(i*Math.PI/64),.001,.17*Math.cos(i*Math.PI/64))),whiteLine)
+ const balls=[]
+ function add(value,x,z){
+  const mesh=part(root,sphere,finishes[value],x,R,z)
+  const shade=flat(root,contact,x,.002,z,R*1.15)
+  balls.push({value,mesh,shade,x,z,hx:x,hz:z,vx:0,vz:0,out:false})
+ }
+ add(0,-.736,.08)
+ add(2,-.65,.17);add(3,-.65,-.17);add(4,-.65,0);add(5,0,0);add(6,.525,0);add(7,.877,0)
+ for(let row=0;row<5;row++)for(let col=0;col<=row;col++)add(1,.569+row*.0335,(col-row/2)*.0386)
+ venue.table={root,balls,venue,score:0,target:1,shots:0,message:'Drag to aim'}
+}
+function syncBalls(t){
+ for(const b of t.balls){
+  b.mesh.visible=b.shade.visible=!b.out
+  b.mesh.position.set(b.x,R,b.z);b.shade.position.set(b.x,.002,b.z)
+ }
+}
+function respot(t,b){
+ const clear=(x,z)=>!t.balls.some(o=>!o.out&&o!==b&&Math.hypot(x-o.x,z-o.z)<2*R+.0001)
+ let x=b.hx,z=b.hz
+ if(!clear(x,z)){
+  const spot=b.value&&t.balls.slice(1,7).reverse().find(o=>clear(o.hx,o.hz))
+  if(spot){x=spot.hx;z=spot.hz}
+  else for(let i=0;i<100;i++){
+   const a=b.value?-.99+i*.02:-.68-.02*(i%5),d=b.value?z:((i/5|0)-10)*.012
+   if((b.value||Math.hypot(a+.65,d)<.17)&&clear(a,d)){x=a;z=d;break}
+  }
+ }
+ Object.assign(b,{x,z,out:false,vx:0,vz:0})
+}
+function settle(t){
+ const red=t.balls.some(b=>b.value===1&&!b.out)
+ const legal=v=>t.target===0?v>=2:v===t.target
+ const foul=!t.first||!legal(t.first)||t.pots.some(b=>!legal(b.value))||(t.target!==1&&t.pots.length>1)
+ const points=foul?-Math.max(4,t.target,t.first,...t.pots.map(b=>b.value)):t.pots.reduce((n,b)=>n+b.value,0)
+ for(const b of t.pots)if(!b.value||(b.value>1&&(foul||t.target===0)))respot(t,b)
+ t.score+=points
+ t.message=foul?'Foul  '+points:points?'Potted  +'+points:'Miss'
+ if(!foul&&points&&t.target===1)t.target=0
+ else if(red)t.target=1
+ else t.target=t.balls.slice(1,7).find(b=>!b.out)?.value??8
+ if(t.target===8)t.message='Table cleared'
+ t.rolling=false
+}
+function advance(t,h){
+ const balls=t.balls
+ for(const b of balls){
+  if(b.out)continue
+  b.x+=b.vx*h;b.z+=b.vz*h
+  if((Math.abs(b.z)>W-.055)&&holes.some(p=>Math.hypot(b.x-p.x,b.z-p.z)<.049)){
+   b.out=true;b.vx=b.vz=0;t.pots.push(b);continue
+  }
+  if(Math.abs(b.x)>L-R){b.x=Math.sign(b.x)*(L-R);b.vx=-Math.sign(b.x)*Math.abs(b.vx)*.82}
+  if(Math.abs(b.z)>W-R){b.z=Math.sign(b.z)*(W-R);b.vz=-Math.sign(b.z)*Math.abs(b.vz)*.82}
+  const speed=Math.hypot(b.vx,b.vz)
+  if(speed){const f=Math.max(0,1-h*(.38/speed+.19));b.vx*=f;b.vz*=f}
+ }
+ for(let i=0;i<balls.length;i++){
+  const a=balls[i];if(a.out)continue
+  for(let j=i+1;j<balls.length;j++){
+   const b=balls[j];if(b.out)continue
+   const dx=b.x-a.x,dz=b.z-a.z,sq=dx*dx+dz*dz
+   if(sq>=4*R*R)continue
+   const d=Math.sqrt(sq)||1e-8,x=dx/d,z=dz/d,p=R-d/2
+   a.x-=p*x;a.z-=p*z;b.x+=p*x;b.z+=p*z
+   const impulse=.975*((a.vx-b.vx)*x+(a.vz-b.vz)*z)
+   if(impulse<=0)continue
+   if(!i&&!t.first)t.first=b.value
+   a.vx-=impulse*x;a.vz-=impulse*z;b.vx+=impulse*x;b.vz+=impulse*z
+  }
+ }
+ if(!balls.some(b=>b.vx||b.vz))settle(t)
+}
+
 const woofer=paint(128,128,c=>{
  for(const [radius,tint] of [[63,'#857886'],[58,'#0d0c10'],[49,'#292838'],[26,'#151421'],[18,'#403549']]){
   c.fillStyle=tint;c.beginPath();c.arc(64,64,radius,0,Math.PI*2);c.fill()
@@ -814,7 +952,123 @@ function nearestSeat(){
  }
  return best
 }
+const snookerScene=new T.Scene()
+snookerScene.background=new T.Color(0x071518)
+const overhead=new T.OrthographicCamera(-1,1,1,-1,.01,5)
+overhead.position.y=2;overhead.up.set(0,0,-1);overhead.lookAt(0,0,0)
+const lamp=new T.PointLight(0xfff3dd,5.2,5)
+lamp.position.set(-.28,1.45,-.24)
+const rim=new T.DirectionalLight(0xd9eeff,1.1);rim.position.set(1,2,.45)
+snookerScene.add(lamp,rim,new T.HemisphereLight(0xfffaf2,0xb2bec4,1.34))
+const guide=new T.Group()
+snookerScene.add(guide)
+const cueMat=new T.MeshPhongMaterial({color:0xe6bb78})
+const shaft=part(guide,new T.CylinderGeometry(.006,.014,.97,16),cueMat,-.53,.052,0)
+shaft.rotation.z=-Math.PI/2
+const cueTip=part(guide,rail,new T.MeshBasicMaterial({color:0x71cfee}),-.039,.052,0)
+cueTip.scale.set(.012,.013,.012)
+const trace=line(guide,[new T.Vector3(0,.043,0),new T.Vector3(1,.043,0)],new T.LineDashedMaterial({color:0xfff9de,dashSize:.024,gapSize:.015}))
+trace.computeLineDistances()
+const ghost=part(guide,new T.TorusGeometry(R,.0017,6,32),ink,0,.043,0)
+ghost.rotation.x=Math.PI/2
+const hud=document.querySelector('#snooker'),playCue=document.querySelector('#playCue')
+const power=document.querySelector('#power'),strike=document.querySelector('#strike')
+const board=document.querySelector('#score'),notice=document.querySelector('#notice')
+let match=null,aim=0,dragCue=-1
+function nearbyTable(){
+ const room=venueAt(playerEye.x,playerEye.z)
+ if(!room?.table||seated||jumpHeight||jumpSpeed)return null
+ const dx=Math.max(0,Math.abs(Math.abs(playerEye.x)-9.75)-1.18)
+ const dz=Math.max(0,Math.abs(playerEye.z-room.z)-.67)
+ return Math.hypot(dx,dz)<.87?room.table:null
+}
+function enterTable(){
+ if(!playing||match)return
+ const t=nearbyTable()
+ if(!t)return
+ release()
+ if(document.pointerLockElement===canvas)document.exitPointerLock()
+ match=t
+ t.saved=t.root.position.clone()
+ snookerScene.add(t.root);t.root.position.set(0,0,0);t.root.rotation.y=0
+ aim=-.03;power.value='65'
+ document.body.classList.add('atTable');hud.hidden=false
+ venueLabel.style.display='none'
+ showScore()
+}
+function leaveTable(){
+ if(!match)return
+ const t=match
+ t.venue.front.add(t.root);t.root.position.copy(t.saved);t.root.rotation.y=Math.PI/2
+ match=null;dragCue=-1;release()
+ document.body.classList.remove('atTable');hud.hidden=true;venueLabel.style.display=''
+}
+function showScore(){
+ const t=match
+ board.textContent='Score '+t.score+'   ·   Shots '+t.shots+'   ·   '+(t.target===8?'Finished':'On '+(t.target?ballNames[t.target]:'any colour'))
+ notice.textContent=t.rolling?'Balls in motion':t.message
+ strike.disabled=t.rolling||t.target===8
+}
+function shoot(){
+ const t=match
+ if(!t||t.rolling||t.target===8)return
+ const speed=.16+Number(power.value)*.037
+ Object.assign(t,{first:0,pots:[],rolling:true,remainder:0})
+ t.shots++
+ t.balls[0].vx=Math.cos(aim)*speed;t.balls[0].vz=Math.sin(aim)*speed
+ showScore()
+}
+function rack(){
+ const t=match
+ if(!t)return
+ for(const b of t.balls)Object.assign(b,{x:b.hx,z:b.hz,vx:0,vz:0,out:false})
+ Object.assign(t,{target:1,score:0,shots:0,rolling:false,message:'Drag to aim'})
+ aim=-.03;syncBalls(t);showScore()
+}
+document.querySelector('#ccw').onclick=()=>{aim-=.004}
+document.querySelector('#cw').onclick=()=>{aim+=.004}
+if(compact)playCue.textContent='Play snooker'
+playCue.onclick=enterTable
+strike.onclick=shoot
+document.querySelector('#rack').onclick=rack
+document.querySelector('#leaveCue').onclick=leaveTable
+function pointCue(e){
+ if(!match||match.rolling)return
+ const x=sideways?e.clientY: e.clientX,y=sideways?innerWidth-e.clientX:e.clientY
+ const w=sideways?innerHeight:innerWidth,h=sideways?innerWidth:innerHeight
+ const b=match.balls[0],dx=(2*x/w-1)*overhead.right-b.x,dz=(2*y/h-1)*overhead.top-b.z
+ if(Math.hypot(dx,dz)>.012)aim=Math.atan2(dz,dx)
+}
+function renderTable(dt){
+ const t=match
+ const w=sideways?innerHeight:innerWidth,h=sideways?innerWidth:innerHeight
+ const height=Math.max(2.48*h/w,1.35*h/Math.max(100,h-112))
+ overhead.top=height/2;overhead.bottom=-height/2;overhead.right=height*w/h/2;overhead.left=-overhead.right
+ overhead.updateProjectionMatrix()
+ if(t.rolling){
+  t.remainder+=dt
+  while(t.rolling&&t.remainder>=1/300){advance(t,1/300);t.remainder-=1/300}
+  syncBalls(t)
+  if(!t.rolling)showScore()
+ }
+ guide.visible=!t.rolling&&t.target!==8
+ if(guide.visible){
+  shaft.position.x=-.533-Number(power.value)*.0012
+  cueTip.position.x=shaft.position.x+.49
+  const b=t.balls[0],x=Math.cos(aim),z=Math.sin(aim)
+  guide.position.set(b.x,0,b.z);guide.rotation.y=-aim
+  let d=Math.min((L-R-Math.sign(x)*b.x)/Math.abs(x),(W-R-Math.sign(z)*b.z)/Math.abs(z))
+  for(const o of t.balls){
+   if(o===b||o.out)continue
+   const dx=o.x-b.x,dz=o.z-b.z,a=dx*x+dz*z,cross=dx*z-dz*x
+   if(a>0&&Math.abs(cross)<2*R)d=Math.min(d,a-Math.sqrt(4*R*R-cross*cross))
+  }
+  trace.scale.x=ghost.position.x=Math.max(.001,d)
+ }
+ renderer.render(snookerScene,overhead)
+}
 function seatHint(){
+ playCue.hidden=!nearbyTable()
  const seat=seated||nearestSeat()
  seatButton.hidden=!seat
  if(!seat)return
@@ -978,6 +1232,14 @@ window.onblur=()=>{
 }
 window.onkeydown=e=>{
  if(!playing||e.altKey||e.ctrlKey||e.metaKey)return
+ if(match){
+  if(e.code==='Escape')leaveTable()
+  else if(e.target===power)return
+  else if(e.code==='Space'&&e.target?.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)shoot()}
+  else if(e.code==='ArrowLeft'||e.code==='ArrowRight')aim+=e.code==='ArrowLeft'?-.004:.004
+  return
+ }
+ if(e.code==='KeyP'){if(!e.repeat)enterTable();return}
  if(e.code==='KeyE'){if(!e.repeat)toggleSeat();return}
  if(e.code==='Space'){
   if(e.target?.tagName==='BUTTON'&&document.pointerLockElement!==canvas)return
@@ -989,6 +1251,10 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>keys.delete(e.code)
 window.onpointerdown=e=>{
+ if(match){
+  if(e.target===canvas){dragCue=e.pointerId;canvas.setPointerCapture(dragCue);pointCue(e)}
+  return
+ }
  if(!playing)return
  if((e.target as Element).closest('button'))return
  if(e.pointerType==='mouse'&&e.target===canvas&&!useDrag){
@@ -1003,6 +1269,7 @@ window.onpointerdown=e=>{
  ;(e.target as Element).setPointerCapture(e.pointerId)
 }
 window.onpointermove=e=>{
+ if(match){if(e.pointerId===dragCue)pointCue(e);return}
  if(e.pointerId===look){
   const dx=e.clientX-lastX,dy=e.clientY-lastY
   turn(sideways?dy:dx,sideways?-dx:dy,.005)
@@ -1016,6 +1283,7 @@ window.onpointermove=e=>{
  }
 }
 window.onpointercancel=window.onpointerup=e=>{
+ if(e.pointerId===dragCue)dragCue=-1
  if(e.pointerId===look)look=-1
  if(e.pointerId===move){move=-1;stick.set(0,0);knob.style.transform=''}
 }
@@ -1890,7 +2158,7 @@ function movePlayer(dt){
  const rise=.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
  if(!seated)p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
  const inside=room&&depth>0
- const title=inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'POOL LOUNGE':'SPORTS BAR'):''
+ const title=inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  activeLight.intensity=inside?Math.min(1,depth/3)*9:0
@@ -1924,6 +2192,7 @@ readyNPC.then(async()=>{
 })
 function frame(){
  const dt=Math.min(clock.getDelta(),.06)
+ if(match){renderTable(dt);return}
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  const oldX=playerEye.x,oldZ=playerEye.z

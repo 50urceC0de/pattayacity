@@ -38,6 +38,21 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 }
 #seat{top:auto;right:auto;bottom:15%;left:50%;transform:translateX(-50%);min-height:46px;background:#171128ee;border-color:#83ffeb;font-weight:700;z-index:5}
 @media(pointer:coarse){#seat{bottom:8%}}
+#playCue{top:auto;bottom:26%;left:50%;right:auto;transform:translateX(-50%);background:#0c4339;border-color:#9affe1;z-index:6;min-height:44px}
+.atTable :is(header,footer,nav,#actions,#pad,#seat,#playCue,#screenNote){display:none!important}
+#snooker{position:fixed;inset:0;z-index:10;pointer-events:none;color:#f8edd1;font:600 14px system-ui;font-variant-numeric:tabular-nums}
+#snooker div{position:absolute;display:flex;align-items:center;justify-content:space-between;left:5%;right:5%;gap:8px}
+.scores{top:6px}.shot{bottom:6px}
+#snooker button,#snooker label{pointer-events:auto;position:static;min-height:42px;display:flex;align-items:center;gap:8px;background:#102d32;padding:7px 14px}
+#snooker label{background:none}
+#power{width:min(24vw,240px);accent-color:#64ebbc;height:26px}
+#snooker #strike{background:#80f3c9;color:#09262b;font-weight:bold;padding-inline:24px}
+#strike:disabled{opacity:.45}
+@media(max-height:380px),(max-width:580px){#snooker,#snooker button{font-size:12px}#snooker button,#snooker label{padding:4px 9px}}
+#snooker .adjust{display:flex;gap:4px}
+#snooker .adjust button{justify-content:center;width:42px;font-size:21px;padding:0}
+@media(max-width:550px){#snooker #strike{padding-inline:12px}#power{width:18vw}#notice{max-width:72px}}
+@media(max-width:430px){#snooker .shot{left:2%;right:2%;gap:2px}#snooker label{padding:0;font-size:0;gap:0}}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
@@ -136,6 +151,11 @@ document.addEventListener('touchend',e=>{
  sync()
 })()
 </script>
+<button id="playCue" hidden>Play snooker · P</button>
+<section id="snooker" hidden>
+ <div class="scores"><button id="leaveCue">Exit</button><strong id="score"></strong><button id="rack">Re-rack</button></div>
+ <div class="shot"><span id="notice"></span><span class="adjust"><button id="ccw" aria-label="Aim slightly counterclockwise">↶</button><button id="cw" aria-label="Aim slightly clockwise">↷</button></span><label>Power <input id="power" type="range" min="1" max="100" value="65"></label><button id="strike">Shoot</button></div>
+</section>
 <button type="button" id="seat" hidden>Sit</button>
 <div id="actions"><button id="sprint">Run</button><button id="jump">Jump</button></div>
 <script>
@@ -168,5 +188,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=95369ddd"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=6866bd68"></script></html>
 
