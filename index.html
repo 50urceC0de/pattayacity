@@ -138,6 +138,18 @@ document.addEventListener('touchend',e=>{
 </script>
 <button type="button" id="seat" hidden>Sit</button>
 <div id="actions"><button id="sprint">Run</button><button id="jump">Jump</button></div>
+<script>
+// action guard
+// Cancel native tap zoom even with a second finger on the movement pad.
+// Run uses pointer capture. Jump needs its click restored after touchend.
+const controls=document.getElementById('actions')
+controls.addEventListener('touchend',event=>{
+  if(!event.cancelable)return
+  event.preventDefault()
+  if(event.target.id==='jump')event.target.click()
+},{passive:false})
+controls.addEventListener('dblclick',event=>event.preventDefault())
+</script>
 <div id="pad"><i></i></div><footer>WASD to walk　 /　 Drag to look　 /　 Shift to run</footer>
 <script>
 window.addEventListener('error', function (event) {
