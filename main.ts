@@ -1146,6 +1146,46 @@ function kitOutfit(mat,lin){
 
 // Arin uses the Quaternius male rig. Each copy owns its deformed vertices
 // and materials, while the underlying skin, hair and eye maps stay shared.
+// Recompute deformed meshes in floating point. Small face cross-products
+// round to zero if accumulated directly in the packed signed-byte attribute.
+function refreshNormals(g){
+ const prior=g.getAttribute('normal')
+ g.deleteAttribute('normal')
+ g.computeVertexNormals()
+ const normal=g.getAttribute('normal')
+ const v=new T.Vector3()
+ for(let i=0;i<normal.count;i++){
+  v.fromBufferAttribute(normal,i)
+  if(v.lengthSq()<.5){
+   v.fromBufferAttribute(prior,i)
+   if(v.lengthSq()<.5)v.set(0,1,0)
+   v.normalize()
+   normal.setXYZ(i,v.x,v.y,v.z)
+  }
+ }
+}
+// Two seamless fabric tiles. Keep thread detail in the mip chain to
+// prevent the pattern from flickering on distant pedestrians.
+function wovenTile(twill){
+ const size=256,data=new Uint8Array(size*size*4)
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4
+  const grain=((x*157+y*97+x*y*17)%113)/113
+  const thread=twill?((x+y)%8<4):((x>>2)^(y>>2))&1
+  const seam=twill?(x%64<3||y%64<3):((x+y)%128<3)
+  const value=Math.floor(180+thread*38+grain*30-(seam?43:0))
+  data[i]=data[i+1]=data[i+2]=value
+  data[i+3]=255
+ }
+ const tile=new T.DataTexture(data,size,size)
+ tile.wrapS=tile.wrapT=T.RepeatWrapping
+ tile.generateMipmaps=true
+ tile.minFilter=T.LinearMipmapLinearFilter
+ tile.magFilter=T.LinearFilter
+ tile.needsUpdate=true
+ return tile
+}
+
 function arinParts(source){
  return source.map(original=>{
   const g=original.geometry.clone(),mat=original.material.clone()
@@ -1177,17 +1217,20 @@ function arinParts(source){
    }
    p.setXYZ(i,x,y,z)
   }
-  g.computeVertexNormals()
-  if(original.name==='parted')mat.color.set(0x281d20)
+  refreshNormals(g)
+  if(original.name==='parted')mat.color.set(0xffdfbd)
   if(original.name==='kai'){
-   mat.color.set(0xedbda3)
-   mat.customProgramCacheKey=()=>'arin-bomber-1'
+   mat.color.set(0xffffff)
+   const textile=wovenTile(false)
+   mat.envMapIntensity=.64
+   mat.customProgramCacheKey=()=>'arin-woven-2'
    mat.onBeforeCompile=shader=>{
+    shader.uniforms.uTextile={value:textile}
     shader.vertexShader='varying vec3 vCut;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      vCut=position;
     `)
-    shader.fragmentShader='varying vec3 vCut;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D uTextile; varying vec3 vCut;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      float h=vCut.y;
      float ax=abs(vCut.x);
@@ -1197,8 +1240,8 @@ function arinParts(source){
      float frontPanel=step(0.0,vCut.z);
      float zipper=abs(ax-opening);
      vec3 trim=vec3(0.95,0.48,0.11);
-     vec3 charcoal=vec3(0.022,0.026,0.05);
-     vec3 jacket=vec3(0.32,0.016,0.047);
+     vec3 charcoal=vec3(0.115,0.153,0.24);
+     vec3 jacket=vec3(0.65,0.065,0.08);
      if(ax>0.25)jacket*=0.69;
      if(ax>0.65||h<1.03)jacket=charcoal;
      if(abs(ax-0.672)<0.006||abs(h-1.012)<0.005)jacket=trim;
@@ -1209,7 +1252,10 @@ function arinParts(source){
      }
      vec3 dye=h>0.985?jacket:charcoal;
      if(h<0.138)dye=h<0.024?vec3(0.67,0.59,0.48):vec3(0.047,0.022,0.017);
-     diffuseColor.rgb=mix(diffuseColor.rgb,dye,coverage);
+     vec2 clothUV=vec2(vCut.x+vCut.z*.37,vCut.y+vCut.z*.19);
+     float weave=texture2D(uTextile,clothUV*4.0).r;
+     vec3 baseSkin=pow(max(diffuseColor.rgb,vec3(0.0)),vec3(0.89));
+     diffuseColor.rgb=mix(baseSkin,dye*(0.42+0.79*weave),coverage);
     `).replace('#include <roughnessmap_fragment>',`
      #include <roughnessmap_fragment>
      roughnessFactor=mix(roughnessFactor,h<0.138?0.31:(h>0.985?0.46:0.78),coverage);
@@ -1256,39 +1302,45 @@ function naraParts(source){
    }
    p.setXYZ(i,x,y,z)
   }
-  g.computeVertexNormals()
-  if(original.name==='longhair')mat.color.set(0x251928)
+  refreshNormals(g)
+  if(original.name==='longhair')mat.color.set(0xffc4a2)
   if(original.name==='lin'){
-   mat.color.set(0xe4b89c)
-   mat.customProgramCacheKey=()=>'nara-teal-twill-v1'
+   mat.color.set(0xffffff)
+   const textile=wovenTile(true)
+   mat.envMapIntensity=.64
+   mat.customProgramCacheKey=()=>'nara-teal-twill-v2'
    mat.onBeforeCompile=shader=>{
+    shader.uniforms.uTextile={value:textile}
     shader.vertexShader='varying vec3 vTailor;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      vTailor=position;
     `)
-    shader.fragmentShader='varying vec3 vTailor;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D uTextile; varying vec3 vTailor;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
      float h=vTailor.y;
      float ax=abs(vTailor.x);
      float neckEdge=1.398+0.067*smoothstep(0.0,0.086,ax);
      float fabric=1.0-smoothstep(-0.002,0.002,max(h-neckEdge,ax-0.54));
      vec3 brass=vec3(0.94,0.5,0.12);
-     vec3 jacket=vec3(0.009,0.16,0.165);
+     vec3 jacket=vec3(0.022,0.42,0.38);
      float lapel=0.035+0.048*smoothstep(1.18,1.46,h);
      if(vTailor.z> -0.052){
       if(ax<lapel)jacket=vec3(0.85,0.72,0.53);
-      else if(ax<lapel+0.017)jacket=vec3(0.004,0.065,0.09);
+      else if(ax<lapel+0.017)jacket=vec3(0.012,0.18,0.215);
       if(abs(ax-lapel)<0.0025||length(vec2(vTailor.x+0.098,h-1.329))<0.012)jacket=brass;
      }
      if(abs(ax-0.521)<0.004)jacket=brass;
      vec2 plaid=vTailor.xy*45.0;
      vec2 lines=smoothstep(vec2(0.35),vec2(0.47),abs(fract(plaid)-0.5));
      float fade=1.0-smoothstep(0.14,0.55,max(fwidth(plaid.x),fwidth(plaid.y)));
-     vec3 suit=vec3(0.21,0.23,0.29)*(1.0-0.24*fade*(lines.x+lines.y));
+     vec3 suit=vec3(0.43,0.48,0.57)*(1.0-0.24*fade*(lines.x+lines.y));
      vec3 dye=h>1.056?jacket:suit;
      if(abs(h-1.044)<0.014)dye=ax<0.022&&vTailor.z>0.0?brass:vec3(0.03,0.016,0.021);
      if(h<0.14)dye=h<0.025?vec3(0.011):vec3(0.078,0.025,0.026);
-     diffuseColor.rgb=mix(diffuseColor.rgb,dye,fabric);
+     vec2 clothUV=vec2(vTailor.x+vTailor.z*.37,vTailor.y+vTailor.z*.19);
+     float weave=texture2D(uTextile,clothUV*4.0).r;
+     vec3 baseSkin=pow(max(diffuseColor.rgb,vec3(0.0)),vec3(0.89));
+     diffuseColor.rgb=mix(baseSkin,dye*(0.42+0.79*weave),fabric);
     `).replace('#include <roughnessmap_fragment>',`
      #include <roughnessmap_fragment>
      roughnessFactor=mix(roughnessFactor,h<0.14?0.27:(h>1.056?0.48:0.79),fabric);
