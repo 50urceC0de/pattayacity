@@ -494,13 +494,146 @@ function furnitureBatch(parent){
  return {place,finish}
 }
 
+// WOOD BALL's rear passage stays in the same world as the street. Local +X is right.
+const basementY=-3.41, stairTop=9.4, stairBottom=16.6
+function clubHeight(depth){
+ const stairs=T.MathUtils.clamp((depth-stairTop)/.36,0,20)
+ const stage=T.MathUtils.clamp((depth-24.1)/.35,0,3)
+ return .19-stairs*.18+stage*.14
+}
+function clubRoute(x,d){
+ if(d>27.45||x< -3.52||x>3.5)return false
+ if(d<17.15)return x>=1.81&&x<=3.15
+ if(d>26.51&&Math.abs(x)<1.91)return false
+ if(x< -2.46&&d>18.25&&d<23.52)return false
+ if(Math.abs(x)>2.06&&d>23.82)return false
+ return true
+}
+function buildBasement(room){
+ const teal=room.color,pink=0xff3ca5,ink=0x22192f
+ const portal=paint(768,200,c=>{
+  c.fillStyle='#100e21';c.fillRect(0,0,768,200)
+  c.strokeStyle=teal;c.lineWidth=8;c.strokeRect(6,6,756,188)
+  c.textAlign='center';c.fillStyle='white';c.font='900 81px sans-serif'
+  c.fillText('UNDERGROUND',384,99,698)
+  c.fillStyle=teal;c.font='bold 45px sans-serif';c.fillText('↓   B1   •   PARTY   ↓',384,163)
+ })
+ panel(2.48,2.765,-8.73,2.25,.56,portal)
+ panel(2.46,2.76,-6.24,2.13,.54,portal)
+ for(const s of [-1,1]){
+  // Open steel grille leaves folded against the passage walls.
+  const x=2.48+s*1.035
+  box(x,1.46,-8.82,.125,2.6,.16,ink)
+  box(x,1.46,-8.725,.041,2.54,.025,teal,true)
+  for(let j=0;j<7;j++)box(x,1.28,-8.61+j*.142,.033,2.15,.033,0x987451)
+  for(const h of [.26,1.18,2.34])box(x,h,-8.25,.055,.068,1.03,0xb48a59)
+  box(x-s*.06,.2,-7.07,.036,.014,3.4,teal,true)
+ }
+ box(2.48,.09,-9.13,2.24,.2,.58,0x4c3b50)
+ box(2.48,2.85,-8.99,2.2,.71,.24,ink)
+ const group=new T.Group()
+ room.front.add(group)
+ const parent=origin,streetBatches=batches
+ origin=group;batches=new Map()
+ // Stair treads, recessed step lights, sloping rails and ceiling.
+ for(let j=0;j<20;j++){
+  const y=.19-(j+1)*.18,d=stairTop+(j+.5)*.36
+  box(2.48,y-.12,-d,2.3,.24,.362,j%2?0x433954:0x342c45)
+  box(2.48,y-.014,-d+.171,2.12,.032,.021,j%4?teal:pink,true)
+  for(const s of [-1,1]){
+   box(2.48+s*.977,y+.007,-d,.056,.017,.34,teal,true)
+   if(j%3===0)box(2.48+s*.96,y+.47,-d,.045,.94,.045,0xba904a)
+  }
+ }
+ for(const s of [-1,1]){
+  box(2.48+s*1.14,-.27,-12.96,.14,6.65,8.02,ink)
+  const rail=part(group,rounded,agedBrass,2.48+s*.96,-.71,-13)
+  rail.scale.set(.074,.074,8.14);rail.rotation.x=-Math.atan(.5)
+  for(let j=0;j<6;j++){
+   const d=9.65+1.24*j
+   box(2.48+s*1.06,clubHeight(d)+1.6,-d,.04,.69,.045,j%2?pink:teal,true)
+  }
+ }
+ const lid=part(group,cube,new T.MeshLambertMaterial({color:ink}),2.48,1.2,-13)
+ lid.scale.set(2.37,.17,8.81);lid.rotation.x=-Math.atan(.5)
+ // Lower landing, dance floor and the walls around the stair opening.
+ const y=basementY
+ box(0,y-.115,-22.25,8,.23,11.32,0x221b32)
+ box(-1.32,y+1.98,-16.7,5.36,4,.2,ink)
+ box(0,y+4.11,-22.27,8,.19,11.5,0x181323)
+ box(0,y+2,-27.98,8.05,4.12,.2,ink)
+ box(2.48,y+3.54,-16.92,2.31,1.04,.16,ink)
+ const exit=paint(512,128,c=>{
+  c.fillStyle='#101626';c.fillRect(0,0,512,128)
+  c.textAlign='center';c.fillStyle=teal;c.font='bold 68px sans-serif'
+  c.fillText('↑  STREET',256,89)
+ })
+ panel(2.48,y+3.48,-17.02,1.94,.62,exit).rotation.y=Math.PI
+ const parquet=panel(0,y+.006,-22.23,7.78,11.2,timber,-Math.PI/2)
+ parquet.material=new T.MeshPhongMaterial({map:timber,shininess:35,specular:0x715477})
+ const dance=panel(.32,y+.018,-21.13,4.5,5.18,danceTexture,-Math.PI/2)
+ pulses.push({tile:dance,venue:room})
+ for(const s of [-1,1]){
+  box(3.94*s,y+2,-22.29,.15,4.1,11.42,ink)
+  for(let j=0;j<13;j++){
+   const d=17.34+j*.831
+   box(s*3.82,y+2,-d,.12,3.99,.21,0x45314b)
+   box(s*3.745,y+2.24,-d,.04,2.64,.045,j%3?teal:pink,true)
+   box(s*2.79,y+3.88,-d,2.28,.035,.048,j%3?teal:pink,true)
+  }
+  for(const height of [.09,3.61])box(s*3.69,y+height,-22.25,.056,.038,11.24,pink,true)
+  for(let h=0;h<3;h++){
+   box(s*2.97,y+.46+h*.91,-25.07,1.06,.9,.94,0x120f1b)
+   panel(s*2.97,y+.46+h*.91,-24.588,.87,.87,woofer)
+  }
+  spill(s*2,y+.028,-23.51,4,5,s>0?pink:teal,true)
+ }
+ // Walkable stage with a low DJ console at the rear.
+ for(let j=0;j<3;j++){
+  const d=24.1+j*.35
+  box(0,y+.07+j*.14,-(d+27.9)/2,5.08,.14,27.9-d,0x422739)
+  box(0,y+.11+j*.14,-d,5.05,.028,.016,j===1?pink:teal,true)
+ }
+ panel(0,y+2.43,-27.84,4.77,1.61,sign('WOOD BALL   B1',teal,0))
+ for(let i=0;i<17;i++){
+  const height=.33+Math.abs(Math.sin(i*1.34))*1.53
+  box((i-8)*.415,y+.45+height/2,-27.87,.2,height,.037,i%3?pink:teal,true)
+ }
+ box(0,y+.92,-27.17,3.14,1,.73,0x342039)
+ box(0,y+1.44,-27.17,3.3,.068,.84,0x845566)
+ for(const s of [-1,1])box(s*.76,y+1.504,-27.17,.96,.056,.53,0x11121a)
+ box(0,y+1.28,-26.79,3.14,.043,.03,teal,true)
+ // Side bar.
+ box(-3.22,y+.55,-20.88,.86,1.1,4.5,0x573146)
+ box(-3.22,y+1.14,-20.88,1,.08,4.64,0xc39268)
+ box(-2.773,y+1.02,-20.88,.045,.045,4.5,teal,true)
+ for(let i=0;i<3;i++)box(-3.68,y+1.53+i*.52,-20.88,.27,.042,4.51,0xf9ae68,true)
+ room.beams=[]
+ const haze=paint(64,128,c=>{
+  const grad=c.createLinearGradient(0,0,0,128)
+  grad.addColorStop(0,'rgba(255,255,255,.55)');grad.addColorStop(1,'rgba(255,255,255,0)')
+  c.fillStyle=grad;c.fillRect(0,0,64,128)
+ })
+ for(let i=0;i<4;i++){
+  const tone=i%2?pink:teal
+  const pivot=new T.Group()
+  pivot.position.set((i-1.5)*1.49,y+3.74,-24.3)
+  group.add(pivot);room.beams.push(pivot)
+  part(pivot,rail,metalMaterial,0,.06,0).scale.set(.31,.35,.31)
+  part(pivot,rail,new T.MeshBasicMaterial({color:tone}),0,-.121,0).scale.set(.27,.02,.27)
+  part(pivot,new T.CylinderGeometry(.098,.73,4.4,24,1,true),new T.MeshBasicMaterial({color:tone,map:haze,transparent:true,opacity:.29,blending:T.AdditiveBlending,depthWrite:false}),0,-2.34,0)
+ }
+ flush(group);origin=parent;batches=streetBatches
+ room.lower=group
+}
 function fitRoom(i,k,color,logo,side,z){
  const club=k%3===0||k===2, pool=!club&&k%2===0
  const level=club ? .44:.19
  const obstacles=[]
  const {place,finish}=furnitureBatch(origin)
  const dye=club?0xc15367:pool?0x378783:0xbd7046
- const venue={front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
+ const underground=i===3
+ const venue={underground,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
  // Local depth increases into the building. Keep collision data beside each fixture.
@@ -514,7 +647,11 @@ function fitRoom(i,k,color,logo,side,z){
  }
  box(0,level/2,club?-5:-6.5,8,level,club?8.14:5.1,0x312132)
  box(0,3.32,-6.5,8,.3,5,0x38304b)
- box(0,1.66,-9.02,8,3.32,.2,0x493953)
+ if(underground){
+  box(-1.31,1.66,-9.02,5.38,3.32,.2,0x493953)
+  box(3.79,1.66,-9.02,.42,3.32,.2,0x493953)
+  buildBasement(venue)
+ }else box(0,1.66,-9.02,8,3.32,.2,0x493953)
  const wood=panel(0,level+.004,-5,7.78,7.88,timber,-Math.PI/2)
  wood.material=new T.MeshPhongMaterial({map:timber,specular:0x4c3745,shininess:24})
  wood.receiveShadow=true
@@ -566,12 +703,13 @@ function fitRoom(i,k,color,logo,side,z){
   }
   panel(0,2.35,-8.88,4.63,1.43,logo)
  }else{
-  panel(0,1.72,-8.9,7.73,2.87,interior)
-  fixture(0,.58,7.12,7.4,1.16,.78,0x573146)
-  box(0,1.38,-7.12,7.57,.1,.98,0xb49783)
-  box(0,1.27,-6.71,7.42,.042,.04,color,true)
-  for(let j=-3;j<=3;j++){
-   if(j===0||pool&&Math.abs(j)===1)continue
+  const center=underground?-1.23:0,cut=underground?2.46:0
+  panel(center,1.72,-8.9,7.73-cut,2.87,interior)
+  fixture(center,.58,7.12,7.4-cut,1.16,.78,0x573146)
+  box(center,1.38,-7.12,7.57-cut,.1,.98,0xb49783)
+  box(center,1.27,-6.71,7.42-cut,.042,.04,color,true)
+  const stools=underground?[-3.26,-2.62,-1.98,-1.34,-.7,.72]:pool?[-3,-2,2,3]:[-3,-2,-1,1,2,3]
+  for(const j of stools){
    solid(j,5.96,.56,.57)
    shadow(j,level+.012,-5.96,.94,.82,.72)
    place(metalMaterial,j,level+.038,-5.96,.51,.076,.51,0x595461)
@@ -836,9 +974,9 @@ function stockBar(venue,i){
  const tags=[],uv=[],idx=[]
  cases.add(bodies,caps)
  for(let row=0;row<(venue.club?0:2);row++){
-  box(0,1.42+row*.48,-8.76,7.5,.048,.44,0xffbb77,true)
+  box(i===3?-1.23:0,1.42+row*.48,-8.76,i===3?5.04:7.5,.048,.44,0xffbb77,true)
   for(let j=0;j<22;j++){
-   const n=row*22+j,id=(i+j+row*5)%12,d=drinks[id],x=-3.34+j*.31,y=1.444+row*.48
+   const n=row*22+j,id=(i+j+row*5)%12,d=drinks[id],x=-3.34+j*(i===3?.21:.31),y=1.444+row*.48
    const s=1.15+id%4*.11,w=.047*s
    temp.position.set(x,y,-8.74);temp.scale.set(s*1.5,s,s*1.5);temp.updateMatrix()
    bodies.setMatrixAt(n,temp.matrix);bodies.setColorAt(n,new T.Color(d[4]))
@@ -875,7 +1013,8 @@ function stockBar(venue,i){
   serve(12,dir*2.05,y,depth-.36);serve((i+(dir+1)*3)%12,dir*1.82,y,depth)
   serve(13,dir*2.05,y,depth+.36)
  }
- if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,(n-7)*.43,1.43,6.78)
+ if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,i===3?-3.4+n*.32:(n-7)*.43,1.43,6.78)
+ if(i===3)for(let j=0;j<12;j++)serve(j,-2.92,basementY+1.18,18.98+j*.345)
 }
 // Shared geometry and one short-range light for the nearest booth.
 const votives=[]
@@ -955,7 +1094,7 @@ for(let i=0;i<20;i++){
  origin.updateMatrix();scene.add(origin)
  const k=i<2?i+2:i===2?0:i===3?1:i
  const color=k===0?'#ffb933':k===2?'#ff162b':colors[k%6],height=8+(i*7%5)
- box(0,height/2+1,-10.6,8,height,3.2,0x352338)
+ box(0,height/2+(i===3?3.23:1),-10.6,8,height,3.2,0x352338)
  box(0,0,-2,8,.38,4.8,0x54495b)
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
@@ -1135,6 +1274,7 @@ const jumpButton=document.querySelector('#jump')
 const runButton=document.querySelector('#sprint')
 let player,firstPerson=false,jumpHeight=0,jumpSpeed=0,armLength=3.05,sprintTouch=-1
 const seatButton=document.querySelector('#seat')
+const movementActions=document.querySelector("#actions")
 let seated=null
 const standPoint=new T.Vector3()
 const standRotation=new T.Euler()
@@ -1408,6 +1548,7 @@ function toggleSeat(){
   player.resident.rotation.y=seat.yaw
   camera.rotation.set(firstPerson?-.08:-.22,seat.yaw+(firstPerson?Math.PI:seat.sofa?-.72:seat.angle),0,'YXZ')
  }
+ movementActions.style.display=seated?"none":""
  release()
  seatHint()
  updatePlayer(0,0,0)
@@ -1475,6 +1616,12 @@ function updatePlayer(dt,dx,dz){
   const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
   if(seated){
    if(Math.abs(x)>13.6||Math.abs(z-venueAt(seated.x,seated.z).z)>3.55||y<.65||y>3.05){limit=Math.max(0,d-.12);break}
+   continue
+  }
+  if(x>13.55&&venueAt(x,z)?.underground){
+   const depth=x-5
+   const ceiling=depth<17?clubHeight(depth)+2.77:basementY+3.87
+   if(!clearScenery(x,z)||y<clubHeight(depth)+.16||y>ceiling){limit=Math.max(0,d-.17);break}
    continue
   }
   if(z>9.8||z< -73.8||y<playerEye.y-1.28||Math.abs(x)>4.55&&(y>3.02||!clearScenery(x,z))){
@@ -2662,6 +2809,7 @@ function clearScenery(x,z){
  const depth=Math.abs(x)-5
  const local=room.side*(z-room.z)
  if(depth<-.46)return true
+ if(room.underground&&depth>8.55)return clubRoute(local,depth)
  if(depth>8.58||Math.abs(local)>3.52)return false
  return !room.obstacles.some(([l,r,f,b])=>local>l&&local<r&&depth>f&&depth<b)
 }
@@ -2684,9 +2832,19 @@ function movePlayer(dt){
  }
  const room=venueAt(p.x,p.z),depth=Math.abs(p.x)-5
  const rise=.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
- if(!seated)p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
+ const below=room?.underground&&depth>8.55
+ if(!seated){
+  if(below)p.y=1.61+clubHeight(depth)
+  else p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
+ }
+ const basement=venues[3]
+ basement.lower.visible=room===basement&&depth>0
+ if(basement.lower.visible)basement.beams.forEach((beam,i)=>{
+  beam.rotation.x=-.43-.32*Math.sin(elapsed*.86+i)
+  beam.rotation.z=.41*Math.sin(elapsed*1.23+i*2)
+ })
  const inside=room&&depth>0
- const title=inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
+ const title=below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  updateVotives(p,elapsed)
@@ -2694,6 +2852,19 @@ function movePlayer(dt){
  if(inside){
   activeLight.position.set(room.side*9.3,2.8,room.z+(room.club?Math.cos(elapsed*.93)*.86:0))
   activeLight.color.set(room.club?room.color:0xffcd9b)
+ }
+ if(below){
+  const stage=depth>16.55
+  activeLight.position.set(p.x,p.y+1.01,p.z)
+  activeLight.color.set(stage?0xff86b6:0xffd1ad)
+  activeLight.intensity=stage?14:8
+  downlight.intensity=stage?34:0
+  if(stage){
+   downlight.position.set(29.9,.22,room.z)
+   downlight.target.position.set(27.6+1.6*Math.sin(elapsed),basementY,room.z+2.2*Math.sin(elapsed*1.3))
+   downlight.color.set(room.color)
+   downlight.shadow.needsUpdate=!compact
+  }
  }
  for(const {tile,venue} of pulses){
   const pulse=1.65+.27*Math.sin(elapsed*2.2+venue.z)
