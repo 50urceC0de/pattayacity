@@ -70,6 +70,12 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 #novaReels:not([hidden]){display:flex;justify-content:center;gap:5px;margin:9px auto 0;width:fit-content;background:#1c1320;padding:6px;border-radius:11px;border:2px solid #ddae56;overflow:hidden}
 #novaReels b{border-radius:5px;width:1.35em;font:bold clamp(24px,9vh,48px)/1.2 Georgia;background:linear-gradient(#cda97c,#fffbe8 36%,#fffbe8 64%,#cda97c)}
 @media(max-height:410px){#casinoUI section{padding:8px}#pitResult{margin:6px auto}#pitName{font-size:21px}}
+#spaButton{inset:auto auto 12% 50%;transform:translateX(-50%);min-height:44px;background:#2c2618ef;color:#ffdfa5;border-color:#d9b77f;font-weight:700;white-space:nowrap}
+#spaMenu:not([hidden]){position:fixed;inset:0;z-index:12;background:#20150788;display:grid;place-items:center}
+#spaMenu section{width:min(90%,460px);background:#292918f7;color:#ffeac0;text-align:center;padding:18px;border:1px solid #d3b484;border-radius:16px}
+#spaMenu button{position:static;padding:10px 14px;margin:4px;min-height:42px;color:#34210d;background:#ffdfb3}
+#spaMenu #spaClose{color:white;background:#52452f}
+#spaTitle{font:22px Georgia;margin:4px auto 12px}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
@@ -169,6 +175,9 @@ document.addEventListener('touchend',e=>{
 })()
 </script>
 <div id="drinks" hidden><button id="grab">Pick up</button><button id="cycleDrink" title="Next drink (B)">Next</button><button id="putBack" title="Return drink (R)">Return</button></div>
+<button id="spaButton" hidden>BAAN MALI</button>
+<div id="spaMenu" hidden><section role="dialog" aria-labelledby="spaTitle"><h2 id="spaTitle"></h2>
+<button id="spa0"></button><button id="spa1"></button><button id="spa2"></button><button id="spa3"></button><button id="spa4"></button><button id="spaClose">Close</button></section></div>
 <button hidden id="pitPlay">Play</button>
 <div id="casinoUI" hidden><section role="dialog" aria-label="Casino game">
 <small>N O V A　 ♦　 10 CHIPS PER ROUND</small><h2 id="pitName"></h2><div id="balance"></div>
@@ -213,5 +222,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=16386356"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=0a173c22"></script></html>
 

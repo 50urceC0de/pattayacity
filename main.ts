@@ -1645,12 +1645,466 @@ for(let i=0;i<12;i++){
  const line=new T.CatmullRomCurve3([new T.Vector3(-5,8,z),new T.Vector3(0,6.4,z+.6),new T.Vector3(5,8,z+1)])
  scene.add(new T.Mesh(new T.TubeGeometry(line,24,.027,5),new T.MeshBasicMaterial({color:0x130e20})))
 }
-for(const z of [10,-74]){
+for(const z of [-74]){
  origin=new T.Object3D()
  scene.add(origin)
  origin.position.z=z;origin.rotation.y=z>0?Math.PI:0
  panel(0,4,0,15,9,sign('PATTAYA','#f369aa'))
 }
+// Baan Mali is on the north end, beyond the original spawn.
+const spa=new T.Group(),spaY=3.84,spaSolids=[],spaDoors=[],spaWater=[],spaSpots=[]
+const spaButton=document.querySelector('#spaButton'),spaMenu=document.querySelector('#spaMenu')
+const spaTitle=document.querySelector('#spaTitle'),spaOptions=[0,1,2,3,4].map(i=>document.querySelector('#spa'+i))
+let spaChoice=null,session=null,robe=false,lockSide=0,spaStaff=[],spaBody,streetSuit,spaSuit
+const spaFloor=z=>T.MathUtils.clamp((z-8)*.48,0,spaY)
+function spaWalk(x,z){
+ const a=Math.abs(x)
+ if(z<16.36)return a<1.13
+ if(z>36.55||a>6.13||z>26.7&&a<.34)return false
+ if(Math.abs(z-26.8)<.36&&(Math.abs(a-2.08)>.59||lockSide===Math.sign(x)))return false
+ return !spaSolids.some(([l,r,u,v])=>x>l&&x<r&&z>u&&z<v)
+}
+function makeSpa(){
+ scene.add(spa)
+ const prev=origin;origin=spa
+ const Y=spaY,gold=0xc18a47,cream=0xffefd4,tea=0x59603d
+ const tile=(name,u=1,v=1)=>photo('./assets/spa/'+name+'.webp',u,v)
+ const wood=new T.MeshPhongMaterial({map:tile('teak',2,1),shininess:32,specular:0x956744})
+ const ivory=new T.MeshStandardMaterial({color:cream,roughness:.87})
+ const cloth=new T.MeshPhongMaterial({map:tile('silk',2,1)})
+ const night=tile('night'),lotus=tile('lotus'),wicker=new T.MeshBasicMaterial({map:tile('lamp')})
+ const frost=new T.MeshPhongMaterial({transparent:true,opacity:.37,color:0xe0f4f4,shininess:92,depthWrite:false})
+ const brass=new T.MeshPhongMaterial({color:gold,envMap:barEnv,reflectivity:.23,shininess:85})
+ const pieces=new Map()
+ function put(mat,x,h,z,w,b,d,rot=0,shape=cube){
+  const t=new T.Object3D()
+  t.position.set(x,Y+h,z);t.scale.set(w,b,d);t.rotation.y=rot;t.updateMatrix()
+  if(!pieces.has(mat))pieces.set(mat,new Map())
+  const shapes=pieces.get(mat)
+  if(!shapes.has(shape))shapes.set(shape,[])
+  shapes.get(shape).push(t.matrix)
+ }
+ function solid(x,z,w,d){spaSolids.push([x-w/2-.21,x+w/2+.21,z-d/2-.21,z+d/2+.21])}
+ function wall(x,z,w,d,m=wood){put(m,x,1.78,z,w,3.56,d);solid(x,z,w,d)}
+ const spot=(x,z,label,type,range=1.42)=>spaSpots.push({x,z,label,type,range})
+ function lamp(x,z,h){
+  put(brass,x,(3.55+h)/2,z,.027,3.55-h,.027)
+  put(wicker,x,h,z,.51,.59,.51,0,rail)
+  for(const a of [-1,1])put(brass,x,h+a*.28,z,.535,.03,.535,0,rail)
+  spill(x,Y+.03,z,2.7,2.7,0xffba55,true)
+ }
+ function plant(x,z){
+  put(wood,x,.285,z,.49,.56,.49,0,rail)
+  const leaf=new T.SphereGeometry(1,8,6)
+  const m=new T.MeshPhongMaterial({color:0x456638})
+  for(let i=0;i<11;i++){
+   const a=i*2.4
+   const o=part(spa,leaf,m,x+Math.sin(a)*.18,Y+.91,z+Math.cos(a)*.18)
+   o.scale.set(.093,.55+i%4*.077,.039);o.rotation.set(0,a,.25+.65*i/11,'YXZ')
+  }
+ }
+ function plaque(x,h,z,w,label,front=false){
+  const map=paint(768,162,c=>{
+   c.fillStyle='#39251b';c.fillRect(0,0,768,162);c.strokeStyle='#ffcd81';c.lineWidth=5;c.strokeRect(8,8,752,146)
+   c.textAlign='center';c.fillStyle='#ffe1a1';c.font='bold 84px serif';c.fillText(label,384,112,706)
+  })
+  panel(x,Y+h,z,w,w*.211,map).rotation.y=front?0:Math.PI
+ }
+ // Open stairs with brass handrails and vertical lanterns.
+ for(let i=0;i<24;i++){
+  const h=(i+1)*.16,z=8+(i+.5)/3
+  put(wood,0,h-Y-.095,z,2.84,.19,.338)
+  box(0,h-.025,z-.166,2.76,.023,.016,0xffbc58,true)
+  if(i%3===0)for(const s of [-1,1])put(brass,1.26*s,h-Y+.47,z,.055,.94,.055)
+ }
+ for(const s of [-1,1]){
+  const o=part(spa,rounded,brass,s*1.26,2.94,12);o.rotation.x=-Math.atan(.48);o.scale.set(.077,.077,8.86)
+  put(wood,s*1.57,-1.79,12,.2,4.21,8.12)
+  put(wood,s*4.05,1.78,16,4.94,3.56,.2)
+  put(wood,s*1.55,-.43,8.25,.24,6.95,.24)
+  for(let h=1;h<5;h++)box(s*1.55,h,8.1,.29,.43,.2,0xffc072,true)
+  plant(5.7*s,17.15)
+ }
+ plaque(0,-.64,8.11,3.14,'BAAN MALI')
+ plaque(0,-1.12,8.12,2.43,'THAI SPA  ↑')
+ put(wood,0,-.14,26.48,12.96,.28,21)
+ put(wood,0,3.64,26.48,13,.17,21.1)
+ for(let i=0;i<43;i++)put(wood,i*.3-6.3,3.49,26.48,.238,.09,21)
+ wall(0,36.96,13,.16)
+ wall(0,31.87,.17,10.18)
+ for(const s of [-1,1]){
+  wall(s*6.44,26.5,.16,21,ivory)
+  put(wood,s*4.63,1.78,26.8,3.5,3.56,.17)
+  put(wood,s*.63,1.78,26.8,1.26,3.56,.17)
+  put(wood,s*2.08,3,26.8,1.67,1.11,.18)
+  const door=part(spa,cube,wood,s*2.08,Y+1.22,26.69);door.scale.set(1.68,2.44,.1);spaDoors.push({door,s})
+  plaque(s*2.08,2.82,26.68,1.51,s===1?'SUITE 01':'SUITE 02')
+  spot(s*2.08,27.47,'Privacy lock','lock',1.05)
+ }
+ // Reception, lounge and traditional massage platforms.
+ panel(0,Y+1.86,25.61,2.59,3.14,lotus).rotation.y=Math.PI
+ wall(0,25.74,2.61,.14)
+ put(wood,0,.5,23.92,2.54,1,.74,0,rounded);solid(0,23.92,2.54,.74)
+ put(ivory,0,1.04,23.92,2.59,.08,.8,0,rounded)
+ plaque(0,.62,23.536,1.77,'BAAN MALI')
+ spot(0,23.08,'Reception','desk',1.61)
+ for(const s of [-1,1]){plant(s*1.66,24.66);lamp(s*1.68,22.88,2.73)}
+ for(let j=0;j<3;j++){
+  const z=18.31+j*2.03
+  lamp(4.31,z,2.76)
+  const m=new T.MeshPhongMaterial({color:tea})
+  put(m,5.11,.48,z,1.15,.43,1.13,0,rounded)
+  put(m,5.58,1.02,z,.3,1.18,1.13,0,rounded)
+  put(m,4.1,.32,z,.63,.62,.97,0,rounded)
+  for(const s of [-1,1])put(m,5.06,.79,z+s*.51,1.03,.23,.166,0,rounded)
+  solid(4.83,z,2.1,1.26);spot(3.48,z,'Foot massage','foot',1.18)
+  put(wood,3.23,.21,z,.48,.4,.48,0,rail)
+  const dark=new T.MeshPhongMaterial({color:0x233249,specular:0xc1ad84,shininess:54})
+  put(dark,6.326,1.89,z,.046,2.66,1.92)
+  panel(6.289,Y+1.91,z,1.863,2.59,night).rotation.y=-Math.PI/2
+  put(brass,6.26,1.91,z-.41,.04,2.62,.036)
+  put(wood,4.36,.29,z-.77,.61,.57,.39,0,rounded)
+  put(wicker,4.36,.7,z-.77,.19,.25,.19,0,rail)
+  for(let k=0;k<3;k++)put(ivory,3.99,.636+k*.066,z,.4,.065,.66,0,rounded)
+  for(let k=0;k<10;k++)put(wood,6.26,3.14-k*.057,z,.087,.046,1.94)
+  put(wood,-4.62,.1,z,3.39,.19,1.9);solid(-4.62,z,3.39,1.9)
+  bed(-4.57,z,.2,Math.PI/2)
+  spot(-2.8,z,'Thai massage','thai',1.23)
+  lamp(-4.6,z,2.82)
+  for(let k=0;k<12;k++)put(ivory,-6.12+k*.197,1.77,z+.95,.23,3.31,.065,k%2?.39:-.39)
+  box(-2.91,Y+.132,z,.017,.032,1.87,0xffb547,true)
+ }
+ function bed(x,z,h,a){
+  put(ivory,x,h+.11,z,1.04,.218,2.23,a,rounded)
+  put(cloth,x-.67*Math.sin(a),h+.225,z-.67*Math.cos(a),1.052,.021,.58,a)
+  put(ivory,x+.85*Math.sin(a),h+.28,z+.85*Math.cos(a),.69,.128,.4,a,rounded)
+ }
+ const waterMat=new T.MeshPhongMaterial({color:0x86cbc3,transparent:true,opacity:.77,envMap:barEnv,reflectivity:.19,shininess:97})
+ const marble=new T.MeshPhongMaterial({map:photo('./assets/nova/marble.webp',3,3),shininess:39})
+ for(const s of [-1,1]){
+  const X=n=>s*n
+  put(wood,X(.57),1.04,29.24,.82,2.07,1.85);solid(X(.57),29.24,.82,1.85)
+  for(const dz of [-.09,.09])put(brass,X(1.01),1.17,29.24+dz,.052,.46,.041)
+  spot(X(1.22),29.24,'Wardrobe','change',1.58)
+  wall(X(3),28.02,.13,2.44,ivory);wall(X(3),31.1,.13,1.03,ivory)
+  wall(X(4.71),31.55,3.42,.16)
+  panel(X(4.72),Y+1.89,31.454,2.44,2.64,lotus).rotation.y=Math.PI
+  put(wood,X(4.72),.33,29.6,1,.66,2.18);solid(X(4.72),29.6,1.1,2.29)
+  bed(X(4.72),29.6,.66,0);spot(X(4.03),29.6,'Private massage','private',1.62)
+  plant(X(5.91),30.89);lamp(X(4.72),29.42,2.94)
+  put(marble,X(3.25),.012,34.27,6.22,.024,5.18)
+  // Sauna with a clear entrance from the wet room.
+  wall(X(2.71),35.37,.14,3.06)
+  wall(X(.47),33.85,.85,.12)
+  put(frost,X(2.315),1.39,33.85,.76,2.75,.085);solid(X(2.315),33.85,.76,.085)
+  for(let k=0;k<2;k++){
+   put(wood,X(1.41),.23+k*.26,35.79+k*.64,2.48,.44+k*.52,.65)
+   box(X(1.41),Y+.39+k*.52,35.45+k*.64,2.39,.029,.023,0xffa12a,true)
+  }
+  solid(X(1.41),36.11,2.48,1.36)
+  for(let k=0;k<13;k++)put(wood,X(.21+.195*k),1.54,36.79,.184,3.27,.09)
+  put(wood,X(2.29),.4,34.36,.54,.77,.57)
+  for(let k=0;k<8;k++)put(teaStone,X(2.16+k%3*.13),.81,34.21+.135*Math.floor(k/3),.149,.145,.15,k,rounded)
+  spot(X(1.42),35.19,'Sauna','sauna',1.26)
+  lamp(X(1.45),34.74,2.84)
+  // Oval stone tub, water surface and separate rainfall shower.
+  const tub=part(spa,new T.LatheGeometry([[0,.05],[.42,.05],[.56,.61],[.55,.65],[.48,.65],[.38,.19],[0,.19]].map(([a,b])=>new T.Vector2(a,b)),48),ivory,X(4.8),Y,32.94)
+  tub.scale.x=1.97
+  solid(X(4.8),32.94,2.14,1.12);spot(X(3.58),32.94,'Soaking bath','bath',1.43)
+  const water=part(spa,rail,waterMat,X(4.8),Y+.51,32.94);water.scale.set(1.79,.015,.899)
+  put(brass,X(5.88),.5,32.94,.047,.93,.047)
+  put(brass,X(5.73),.941,32.94,.35,.042,.042)
+  put(frost,X(3.78),1.29,36.07,.066,2.55,1.54);solid(X(3.78),36.07,.066,1.54)
+  put(frost,X(5.75),1.29,34.68,1.23,2.55,.08);solid(X(5.75),34.68,1.23,.08)
+  put(brass,X(4.95),3.01,35.83,.041,.99,.041)
+  put(brass,X(4.95),2.53,35.83,.55,.055,.55,0,rail)
+  spot(X(4.95),35.83,'Rain shower','shower',1.55)
+  for(let k=0;k<3;k++){
+   const fx=X(4.48+k*.37),fz=32.91+.135*Math.cos(k*4)
+   for(let l=0;l<5;l++)put(ivory,fx+.045*Math.sin(1.257*l),.536,fz+.045*Math.cos(1.257*l),.043,.017,.074,1.257*l,rounded)
+   put(brass,fx,.547,fz,.041,.022,.04)
+  }
+  put(wood,X(5.91),.172,28.12,.67,.34,.55)
+  for(let k=0;k<2;k++){
+   put(ivory,X(6.19),1.49,28.7+k*.23,.16,1.09,.265,0,rounded)
+   put(brass,X(6.14),2.04,28.7+k*.23,.055,.085,.048)
+  }
+  put(cloth,X(6.075),1.423,28.814,.082,.073,.526)
+  const rain=new T.InstancedMesh(rail,waterMat,62)
+  rain.visible=false;spa.add(rain);spaWater.push({rain,water,s})
+  for(let i=0;i<3;i++){
+   put(ivory,X(5.91),.39+i*.138,28.12,.57,.13,.4,0,rounded)
+   put(brass,X(5.29+i*.18),.24,36.62,.096,.31,.096,0,rail)
+  }
+  lamp(X(3.3),32.76,2.79)
+ }
+ for(const [m,shapes] of pieces)for(const [shape,items] of shapes){
+  const mesh=new T.InstancedMesh(shape,m,items.length)
+  items.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));mesh.receiveShadow=true;spa.add(mesh)
+ }
+ flush(spa);origin=prev
+}
+const teaStone=new T.MeshLambertMaterial({color:0x393232})
+makeSpa()
+const herbalBall=part(spa,new T.SphereGeometry(.087,16,12),new T.MeshPhongMaterial({color:0xd5af68}),0,0,0)
+herbalBall.visible=false
+const spaMist=Array.from({length:10},()=>{
+ const o=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.08,color:0xffe6ba}))
+ o.visible=false;spa.add(o);return o
+})
+let spaGuide='Choose a treatment'
+function spaPeople(){
+ spaBody=player.resident.children.find(o=>o.name==='arin-kai')
+ streetSuit=spaBody.material
+ spaSuit=streetSuit.clone()
+ spaSuit.customProgramCacheKey=()=>'mali-spa-wrap'
+ spaSuit.onBeforeCompile=shader=>{
+  streetSuit.onBeforeCompile(shader)
+  shader.fragmentShader=shader.fragmentShader.replace('vec3 dye=h>0.985?jacket:charcoal;',`
+   float belt=abs(h-1.084);
+   vec3 dye=(belt<.028 || abs(h-.623)<.012 || abs(ax-.625)<.014 || (frontPanel>.5 && abs(vCut.x-.41*(h-1.18))<.013 && h>1.1))?vec3(.17,.19,.23):vec3(.97,.89,.72);
+   if(h<.61 || ax>.64)coverage=0.;
+  `).replace('if(h<0.138)','if(h<0.0)')
+ }
+ for(let i=0;i<5;i++){
+  const parts=pedestrians[5].resident.children.filter(o=>o.isSkinnedMesh).map(o=>{
+   const m=o.material.clone()
+   if(o.name==='lin'){
+    kitOutfit(m,true)
+    const dress=m.onBeforeCompile
+    m.customProgramCacheKey=()=>'mali-staff'
+    m.onBeforeCompile=shader=>{
+     dress(shader)
+     shader.fragmentShader=shader.fragmentShader.replace('float hem=0.80;', 'float hem=0.075;')
+      .replace('vec3(0.93,0.09,0.055)','vec3(.18,.235,.116)').replace('vec3(0.021,0.078,0.18)','vec3(.092,.114,.074)')
+    }
+   }
+   if(/hair/i.test(o.name))m.color.set([0x271512,0x3b2118,0x191315,0x8a512a,0x130e0e][i])
+   if(i>=3&&o.name==='lin'){
+    const suit=m.onBeforeCompile
+    m.customProgramCacheKey=()=>'mali-guest'
+    m.onBeforeCompile=shader=>{
+     suit(shader)
+     shader.fragmentShader=shader.fragmentShader.replace('vec3(.18,.235,.116)','vec3(.79,.59,.46)').replace('vec3(.092,.114,.074)','vec3(.44,.32,.29)')
+    }
+   }
+   const mesh=new T.SkinnedMesh(o.geometry,m);mesh.name=o.name;mesh.frustumCulled=false;return mesh
+  })
+  const staff=pedestrian(parts,false,true,false,kit[1])
+  spa.add(staff.resident);spaStaff.push(staff)
+  staff.resident.position.set(i===0?0:i===1?3.23:-4.1,spaY,i===0?24.83:i===1?18.31:21.23)
+  staff.resident.rotation.y=i===0?Math.PI:i===1?Math.PI/2:-Math.PI/2
+  staff.walkPose(0,0)
+ }
+}
+function setWrap(on){
+ robe=on
+ spaBody.material=on?spaSuit:streetSuit
+}
+function spaHint(){
+ const p=playerEye
+ if(p.z<16||held||jumpHeight||jumpSpeed){spaChoice=null;spaButton.hidden=true;return}
+ let best=Infinity
+ spaChoice=null
+ for(const a of spaSpots){
+  if((p.z>26.8)!==(a.z>26.8)||a.z>26.8&&a.x*p.x<0)continue
+  if(a.type==='lock'&&p.z<27.18)continue
+  if(a.type==='sauna'&&p.z<33.82)continue
+  const dist=Math.hypot(p.x-a.x,p.z-a.z)
+  if(dist<a.range&&dist<best){best=dist;spaChoice=a}
+ }
+ spaButton.hidden=!spaChoice||!spaMenu.hidden
+ if(spaChoice){
+  const a=spaChoice
+  const title=a.type==='lock'?(lockSide?'Unlock suite':'Lock suite'):a.type==='change'?(robe?'Wear street clothes':'Change into spa wrap'):a.label
+  spaButton.textContent=title+(compact?'':' [E]')
+ }
+}
+function endSpa(){
+ spaMenu.hidden=true;release()
+ if(!session)return
+ const {saved,angle,wasDressed,wet}=session
+ player.resident.rotation.set(0,angle,0)
+ playerEye.copy(saved);camera.rotation.copy(session.view)
+ if(wet)setWrap(wasDressed)
+ session=null
+ herbalBall.visible=false
+ for(const w of spaMist)w.visible=false
+ for(const o of spaWater)o.rain.visible=false
+ movementActions.style.display=''
+ player.walkPose(0,0)
+ updatePlayer(0,0,0)
+}
+function spaUse(){
+ if(session||!spaMenu.hidden){endSpa();return}
+ spaHint()
+ const a=spaChoice
+ if(!a)return
+ if(a.type==='lock'){lockSide=lockSide?0:Math.sign(a.x);spaHint();return}
+ if(a.type==='change'){setWrap(!robe);spaHint();return}
+ const options=a.type==='desk'?['Thai • right mats','Foot • left chairs','Oil • private suites','Bath & sauna • suites']:
+  a.type==='private'?['Oil massage','Aromatherapy','Herbal compress','Head & shoulders']:
+  a.type==='thai'?['Traditional Thai','Back & shoulders','Leg massage']:a.type==='foot'?['Foot massage','Reflexology']:null
+ release()
+ if(document.pointerLockElement===canvas)document.exitPointerLock()
+ if(!options){beginSpa(a,a.label);return}
+ spaTitle.textContent=a.type==='desk'?'BAAN MALI  •  Treatment guide':a.label
+ spaButton.hidden=true;spaMenu.hidden=false
+ spaOptions.forEach((b,i)=>{
+  b.hidden=i>=options.length;b.textContent=options[i]||''
+  b.onclick=()=>{
+   spaMenu.hidden=true
+   if(a.type==='desk')spaGuide=options[i]
+   else beginSpa(a,options[i])
+  }
+ })
+}
+function beginSpa(a,name){
+ const wet=['bath','shower','sauna'].includes(a.type)
+ session={...a,name,wet,wasDressed:robe,saved:playerEye.clone(),view:camera.rotation.clone(),angle:player.resident.rotation.y,start:elapsed}
+ if(wet)setWrap(true)
+ movementActions.style.display='none'
+ spaButton.hidden=false;spaButton.textContent='Finish • '+name
+}
+spaButton.onclick=spaUse
+document.querySelector('#spaClose').onclick=endSpa
+function spaReach(n,i,target){
+ const {arm,elbow}=n.limbs[i],side=i?1:-1
+ const reach=n.reach.clone();reach.x*=side
+ const dir=arm.parent.worldToLocal(target).sub(arm.position)
+ const a=elbow.position.length(),b=reach.length(),d=T.MathUtils.clamp(dir.length(),.14,a+b-.001)
+ dir.normalize()
+ const along=(d*d+a*a-b*b)/(2*d)
+ const upper=new T.Vector3(side,-.3,0)
+ upper.addScaledVector(dir,-upper.dot(dir)).normalize().multiplyScalar(Math.sqrt(Math.max(0,a*a-along*along))).addScaledVector(dir,along)
+ arm.quaternion.setFromUnitVectors(elbow.position.clone().normalize(),upper.clone().normalize())
+ elbow.quaternion.setFromUnitVectors(reach.normalize(),dir.multiplyScalar(d).sub(upper).normalize().applyQuaternion(arm.quaternion.clone().invert()))
+}
+function spaTick(){
+ const p=playerEye,Y=spaY
+ spa.visible=p.z> -18
+ if(p.z<7.5)return
+ const active=session
+ if(p.z<26.4&&robe)setWrap(false)
+ for(const {s,door} of spaDoors){
+  const open=lockSide!==s&&Math.abs(p.z-26.8)<1.72&&Math.abs(p.x-s*2.08)<1.48
+  door.position.x=s*(open?3.86:2.08)
+ }
+ venueLabel.textContent=held?'BAAN MALI  /  Return drink to use spa':active?'BAAN MALI  /  '+active.name:p.z<16?'BAAN MALI  /  SPA ↑':p.z<26.8?'BAAN MALI  /  '+spaGuide:'SUITE 0'+(p.x>0?1:2)+(lockSide?'  •  Locked':'')
+ reflection.visible=false
+ activeLight.position.set(p.x,p.y+.92,p.z);activeLight.color.set(0xffdfae);activeLight.intensity=4
+ signs.forEach((l,i)=>{
+  l.position.set(i%2?3.45:-3.45,Y+2.79,[19.4,22.5,29.8,34][i])
+  l.color.set(0xffc078);l.intensity=9
+ })
+ downlight.intensity=0
+ for(const {s,water,rain} of spaWater){
+  water.position.y=Y+.51+.008*Math.sin(elapsed*2.7)
+  rain.visible=active?.type==='shower'&&Math.sign(active.x)===s
+  if(rain.visible){
+   for(let j=0;j<rain.count;j++){
+    temp.position.set(s*4.95+.213*Math.sin(j*23),Y+2.45-(elapsed*3.72+j*.357)%2.35,35.83+.211*Math.cos(j*3.45))
+    temp.scale.set(.009,.15,.009);temp.updateMatrix();rain.setMatrixAt(j,temp.matrix)
+   }
+   rain.instanceMatrix.needsUpdate=true;rain.frustumCulled=false
+  }
+ }
+ for(let i=0;i<spaStaff.length;i++){
+  const n=spaStaff[i]
+  n.idleNPC(elapsed+i)
+  if(i>=3){
+   const foot=i===3
+   n.resident.visible=p.z<26.7&&(!active||(foot?active.type!=='foot':active.type!=='thai'))
+   if(!n.resident.visible)continue
+   const a=n.resident
+   if(n.footShadow)n.footShadow.visible=false
+   if(foot){
+    a.position.set(5.19,Y-.24,18.31);a.rotation.set(0,-Math.PI/2,0);n.sitPose()
+    for(const l of n.limbs){l.knee.rotation.x=.31;l.hip.rotation.x=-1.56}
+   }else{
+    a.position.set(-5.52,Y+.564,20.34);a.rotation.set(Math.PI/2,Math.PI/2,0,'YXZ')
+   }
+   for(let j=0;j<2;j++){
+    const wave=.073*Math.cos(elapsed*2+j)
+    spaReach(spaStaff[i-2],j,foot?new T.Vector3(4.13+wave,Y+.74,18.31+.08*(j?1:-1)):a.localToWorld(new T.Vector3(j?.08:-.08,1.23+wave,-.14)))
+   }
+   continue
+  }
+  if(i){
+   n.resident.visible=p.z<26.7
+   n.resident.position.set(i===1?3.23:-4.17,Y+(i===1?-.47:0),i===1?18.31:20.88)
+   n.resident.rotation.set(0,i===1?Math.PI/2:-Math.PI/2,0)
+   n.walkPose(0,0)
+   if(i===1)n.sitPose()
+   if(n.footShadow)n.footShadow.visible=false
+   if(i===2){
+    n.resident.position.y=Y-.42
+    for(const l of n.limbs){l.hip.rotation.x=-.92;l.knee.rotation.x=2.18}
+   }
+   for(const [k,l] of n.limbs.entries()){l.arm.rotation.z=k?-1.36:1.36;l.elbow.rotation.z=k?-.112:.112}
+  }
+ }
+ if(!active)return
+ const {type,name}=active,s=Math.sign(active.x),z=active.z,t=elapsed-active.start
+ if(active.wet)spaMist.forEach((o,i)=>{
+  const f=(t*.34+i*.179)%1
+  o.visible=true
+  o.position.set(s*((type==='bath'?4.59:type==='sauna'?2.3:4.94)+.27*Math.sin(i*4+t)),Y+(type==='bath'?.52:type==='sauna'?.89:.08)+f*1.22,type==='sauna'?34.37:type==='bath'?32.94:35.81)
+  o.scale.setScalar(.27+.69*f);o.material.opacity=.12*Math.sin(f*Math.PI)
+ })
+ const actor=player.resident
+ actor.visible=true;player.footShadow.visible=false
+ player.walkPose(0,0)
+ const shot=(x,h,z,tx,th,tz)=>{camera.position.set(x,Y+h,z);camera.lookAt(tx,Y+th,tz)}
+ if(type==='shower'){
+  actor.position.set(s*4.95,Y+.03,35.83);actor.rotation.set(0,Math.PI,0)
+  for(const l of player.limbs){l.arm.rotation.x=-1.5+.25*Math.sin(t*2);l.elbow.rotation.x=-1.23}
+  shot(s*4.47,1.73,33.65,s*4.95,1.15,35.82)
+ }else if(type==='bath'||type==='sauna'){
+  const tub=type==='bath'
+  player.sitPose()
+  actor.position.set(s*(tub?5.26:1.44),Y+(tub?-.69:-.44),tub?32.94:35.79)
+  actor.rotation.set(0,tub?-s*Math.PI/2:Math.PI,0)
+  if(tub){
+   for(const l of player.limbs){l.knee.rotation.x=.35;l.hip.rotation.x=-1.73}
+   shot(s*3.14,1.91,34.15,s*4.9,.65,32.94)
+  }else shot(s*1.27,1.77,33.95,s*1.39,.78,35.67)
+ }else{
+  const foot=type==='foot',privateBed=type==='private'
+  const n=spaStaff[foot?1:2]
+  n.resident.visible=true
+  n.walkPose(0,0)
+  if(foot){
+   n.sitPose()
+   actor.position.set(5.19,Y-.21,z);actor.rotation.set(0,-Math.PI/2,0);player.sitPose()
+   for(const l of player.limbs){l.knee.rotation.x=.29;l.hip.rotation.x=-1.55}
+   n.resident.position.set(3.23,Y-.47,z)
+   shot(3.25,1.74,z-1.56,4.33,.91,z)
+  }else{
+   const h=privateBed?.89:.428
+   const offset=name.includes('Leg')?-.46:name.includes('Head')?.55:.23
+   actor.position.set(privateBed?s*4.72:-5.52,Y+h+.142,privateBed?28.65:z)
+   actor.rotation.set(Math.PI/2,privateBed?0:Math.PI/2,0,'YXZ')
+   n.resident.position.set(privateBed?s*4.23:-4.57+offset,Y+(privateBed?0:-.42),privateBed?29.6+offset:z+.49)
+   n.resident.rotation.set(0,privateBed?s*Math.PI/2:Math.PI,0)
+   if(!privateBed)for(const l of n.limbs){l.hip.rotation.x=-.92;l.knee.rotation.x=2.18}
+   if(privateBed)shot(s*3.26,2.26,28.12,s*4.6,1.11,29.6)
+   else shot(-2.78,1.88,z-.86,-4.55,.86,z)
+  }
+  for(let i=0;i<2;i++){
+   const rhythm=name.includes('Oil')?1.5:name.includes('Aroma')?1.13:name.includes('Herbal')?1.94:name.includes('Reflex')?4.1:2.85
+   const pulse=Math.sin(t*rhythm+i*(name.includes('Thai')?.28:2.4))
+   const along=foot?.09:name.includes('Leg')?.53:name.includes('Head')?1.51:1.2
+   const local=new T.Vector3((i?1:-1)*.086,along+.095*pulse,foot?.08:-.139-.02*pulse)
+   if(name==='Herbal compress'&&i===0){
+    herbalBall.visible=true
+    local.z-=.09;herbalBall.position.copy(actor.localToWorld(local.clone()))
+   }
+   spaReach(n,i,foot?new T.Vector3(4.13+.06*pulse,Y+.74,z+(i?1:-1)*.09):actor.localToWorld(local))
+  }
+ }
+}
+
 const pad=document.querySelector('#pad') as HTMLElement
 const knob=document.querySelector('i')!
 const stick=new T.Vector2(),keys=new Set<string>()
@@ -1952,7 +2406,7 @@ function switchCamera(){
  updatePlayer(0,0,0)
 }
 function jump(){
- if(playing&&!seated&&jumpHeight===0&&jumpSpeed===0)jumpSpeed=4.85
+ if(playing&&!session&&spaMenu.hidden&&!seated&&jumpHeight===0&&jumpSpeed===0)jumpSpeed=4.85
 }
 viewButton.onclick=()=>{viewButton.blur();switchCamera()}
 jumpButton.onclick=()=>{jumpButton.blur();jump()}
@@ -2020,6 +2474,10 @@ function updatePlayer(dt,dx,dz){
    if(!clearScenery(x,z)||y<(venueAt(x,z)?.casino&&depth>=17?basementY:clubHeight(depth))+.16||y>ceiling){limit=Math.max(0,d-.17);break}
    continue
   }
+  if(playerEye.z>7.5){
+   if(!spaWalk(x,z)||y>spaFloor(z)+3.34||y<spaFloor(z)+.1){limit=Math.max(0,d-.12);break}
+   continue
+  }
   if(z>9.8||z< -73.8||y<playerEye.y-1.28||Math.abs(x)>4.55&&(y>3.02||!clearScenery(x,z))){
    limit=Math.max(0,d-.16)
    break
@@ -2050,7 +2508,7 @@ function showControls(){
  hint.textContent='WASD to walk　 /　 '+action+'　 /　 Shift to run　 /　 Space to jump　 /　 V for view'
 }
 function turn(dx,dy,sensitivity){
- if(boothCam)return
+ if(boothCam||session||!spaMenu.hidden)return
  camera.rotation.y-=dx*sensitivity
  camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-dy*sensitivity,-1.3,firstPerson?1.3:.34)
 }
@@ -2200,6 +2658,11 @@ function leavePit(){
 betA.onclick=()=>deal(false);betB.onclick=()=>deal(true)
 pitButton.onclick=openPit;document.querySelector('#pitExit').onclick=leavePit
 window.onkeydown=e=>{
+ if(session||!spaMenu.hidden){
+  if(!e.repeat&&(e.code==='Escape'||e.code==='KeyE'))endSpa()
+  return
+ }
+ if(playing&&playerEye.z>16&&e.code==='KeyE'&&!e.repeat){spaUse();return}
  if(game>=0){if(e.code==='Escape')leavePit();return}
  if(playing&&e.code==='KeyP'&&!e.repeat&&nearbyPit()){openPit();return}
  if(!playing||e.altKey||e.ctrlKey||e.metaKey)return
@@ -2227,6 +2690,7 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>keys.delete(e.code)
 window.onpointerdown=e=>{
+ if(session||!spaMenu.hidden)return
  if(game>=0)return
  if(match){
   if(e.target===canvas){dragCue=e.pointerId;canvas.setPointerCapture(dragCue);pointCue(e)}
@@ -3325,6 +3789,11 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  populateB1(venues[3])
  populateB1(venues[5])
  populateB1(venues[7])
+ spaPeople()
+ if(typeof location!=='undefined'&&location.hash==='#spa'){
+  playerEye.set(0,1.61,5.01);camera.rotation.set(.065,Math.PI,0,'YXZ')
+  player.resident.rotation.y=0;updatePlayer(0,0,0)
+ }
  downloads.clear()
 })
 // Forearm-to-fingertip offsets measured in each mesh's bind pose.
@@ -3519,7 +3988,7 @@ function stepGreeting(g,dt,allowed){
 
 }
 function chooseGreeting(dt){
- const allowed=playing&&!!player&&!match&&!seated&&!jumpHeight&&!jumpSpeed&&Math.abs(playerEye.x)<4.12
+ const allowed=playerEye.z<7.5&&playing&&!!player&&!match&&!seated&&!jumpHeight&&!jumpSpeed&&Math.abs(playerEye.x)<4.12
  let nearest=null,best=greetingRange
  for(const npc of pedestrians){
   const p=npc.resident.position
@@ -3548,7 +4017,8 @@ function clearAt(x,z){
  return clearScenery(x,z)
 }
 function clearScenery(x,z){
- if(z>7.5||z< -71.5)return false
+ if(z>7.5)return spaWalk(x,z)
+ if(z< -71.5)return false
  const room=venueAt(x,z)
  if(!room)return true
  const depth=Math.abs(x)-5
@@ -3562,7 +4032,7 @@ let elapsed=0
 function movePlayer(dt){
  elapsed+=dt
  const p=playerEye
- const travel=seated?0:dt*((sprintTouch!==-1||keys.has('ShiftLeft')||keys.has('ShiftRight'))?5:2.4)
+ const travel=seated||session||!spaMenu.hidden?0:dt*((sprintTouch!==-1||keys.has('ShiftLeft')||keys.has('ShiftRight'))?5:2.4)
  // Short steps let the player slide around corners without crossing thin rails.
  const steps=Math.ceil(travel/.09)||1
  for(let step=0;step<steps;step++){
@@ -3579,7 +4049,8 @@ function movePlayer(dt){
  const rise=.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
  const below=room?.underground&&depth>8.55
  if(!seated){
-  if(below)p.y=1.61+(room.casino&&depth>=17?basementY:clubHeight(depth))
+  if(p.z>7.5)p.y=1.61+spaFloor(p.z)
+  else if(below)p.y=1.61+(room.casino&&depth>=17?basementY:clubHeight(depth))
   else p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
  }
  const basement=venues[3]
@@ -3684,5 +4155,7 @@ function frame(){
  seatHint()
  updateCrowd(dt,elapsed)
  updateBooth(v.lengthSq()>.001)
+ if(!session)spaHint()
+ spaTick()
  renderer.render(scene,camera)
 }
