@@ -1440,6 +1440,7 @@ function stopSprint(){
 runButton.onlostpointercapture=runButton.onpointercancel=runButton.onpointerup=stopSprint
 const boom=new T.Vector3(),pivot=new T.Vector3()
 function updatePlayer(dt,dx,dz){
+ if(greeting)releaseLean(greeting)
  const {resident,walkPose,idleNPC,footShadow}=player
  const distance=Math.hypot(dx,dz)
  const speed=distance/Math.max(.001,dt)
@@ -2409,7 +2410,8 @@ function idleNPC(time){
   walker.add(head)
   accessories(head,walker)
  }
- return {resident,limbs,reach:greetingReach(model?.id??(third?3:1)),stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
+ const lip=third?(model?(model.id===5?[1.645,.106]:[1.568,.063]):[1.616,.144]):[1.562,.15]
+ return {resident,limbs,walker,lip:new T.Vector3(0,...lip),reach:greetingReach(model?.id??(third?3:1)),stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
@@ -2440,15 +2442,107 @@ function greetingReach(id){
  if(id<=4)return new T.Vector3(.198,-.345,0)
  return id===5?new T.Vector3(.441,0,.061):new T.Vector3(.36,0,.057)
 }
-const greetingRange=1.55,holdStart=.52,holdEnd=holdStart+10.1
+const greetingRange=1.55,holdStart=.52
 let greeting=null
+function nextContact(g){
+ if(!g.bag.length){
+  g.bag=['hand','arm','shoulder']
+  for(let i=2;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1))
+   ;[g.bag[i],g.bag[j]]=[g.bag[j],g.bag[i]]
+  }
+  if(g.bag[2]===g.spot)[g.bag[0],g.bag[2]]=[g.bag[2],g.bag[0]]
+ }
+ g.spot=g.bag.pop()
+ g.from=g.to??0
+ g.to=g.spot==='hand'?1:g.spot==='arm'?.26+Math.random()*.24:0
+ g.start=g.tap
+ g.next=g.tap+2.1+Math.random()*.85
+}
+// Lean from the hips, counter-rotate the legs and flex both knees to keep feet planted.
+function leanPose(person,axis,angle,drop){
+ const root=person.limbs[0].arm.parent
+ const hipY=person.limbs[0].hip.position.y
+ root.quaternion.setFromAxisAngle(axis,angle)
+ root.position.set(0,-hipY,0).applyQuaternion(root.quaternion)
+ root.position.y+=hipY-drop
+ const bend=Math.acos(Math.max(0,1-drop/.91))
+ for(const leg of person.limbs){
+  leg.hip.quaternion.copy(root.quaternion).invert()
+  leg.hip.rotateX(-bend)
+  leg.knee.rotation.x=2*bend
+  leg.ankle.rotation.x=-bend
+ }
+ person.walker.position.copy(root.position)
+ person.walker.quaternion.copy(root.quaternion)
+}
+const leanAxis=new T.Vector3(1,0,0)
+function releaseLean(g){
+ if(!g.leaning)return
+ leanPose(g.npc,leanAxis,0,0)
+ leanPose(player,leanAxis,0,0)
+ g.leaning=false
+}
+function cheekPose(g,weight){
+ const actor=g.npc.resident,hero=player.resident
+ const lip=g.npc.lip
+ const cheek=new T.Vector3(.081*g.sign,1.635,.043)
+ hero.localToWorld(cheek)
+ const toward=actor.position.clone().sub(cheek);toward.y=0
+ const distance=toward.length()
+ toward.normalize().applyQuaternion(hero.quaternion.clone().invert())
+ const axis=new T.Vector3(toward.z,0,-toward.x)
+ const hip=g.npc.limbs[0].hip.position.y
+ const rise=lip.y-hip
+ const gap=distance-lip.z*actor.scale.z-.008
+ const pitch=Math.min(.42,Math.max(0,gap*.64))
+ const advance=(rise*Math.sin(pitch)+lip.z*Math.cos(pitch))*actor.scale.z
+ const cheekOffset=new T.Vector3(.081*g.sign,0,.043).dot(toward)
+ let playerLean=Math.asin(T.MathUtils.clamp((distance-advance-.005)/.69,0,.58))
+ for(let i=0;i<2;i++){
+  const reach=.665*Math.sin(playerLean)+cheekOffset*(1-Math.cos(playerLean))
+  playerLean+=T.MathUtils.clamp((distance-advance-.005)/hero.scale.x-reach,-.035,.035)
+ }
+ const facing=Math.atan2(cheek.x-actor.position.x,cheek.z-actor.position.z)
+ const straight=Math.atan2(hero.position.x-actor.position.x,hero.position.z-actor.position.z)
+ const delta=facing-straight
+ actor.rotation.y=straight+weight*Math.atan2(Math.sin(delta),Math.cos(delta))
+ const lipsY=(hip+rise*Math.cos(pitch)-lip.z*Math.sin(pitch))*actor.scale.y
+ const yDiff=cheek.y-hero.scale.y*(.665*(1-Math.cos(playerLean))+cheekOffset*Math.sin(playerLean))-lipsY
+ leanPose(g.npc,leanAxis,pitch*weight,Math.max(0,-yDiff)*weight)
+ leanPose(player,axis,playerLean*weight,T.MathUtils.clamp(yDiff/player.resident.scale.y,0,.23)*weight)
+ if(held&&hero.visible&&!firstPerson){
+  const root=player.limbs[0].arm.parent
+  hero.worldToLocal(carry.position)
+  carry.position.applyQuaternion(root.quaternion).add(root.position)
+  hero.localToWorld(carry.position)
+  carry.quaternion.premultiply(hero.quaternion.clone().invert()).premultiply(root.quaternion).premultiply(hero.quaternion)
+ }
+ g.leaning=true
+}
+function touchTarget(g){
+ if(g.tap>=g.next)nextContact(g)
+ const part=player.limbs[g.sign>0?1:0]
+ const start=part.arm.getWorldPosition(new T.Vector3())
+ const elbow=part.elbow.getWorldPosition(new T.Vector3())
+ const palm=part.elbow.localToWorld(new T.Vector3(.345*g.sign,0,.045))
+ const blend=T.MathUtils.smoothstep(g.tap-g.start,0,.72)
+ let t=T.MathUtils.lerp(g.from,g.to,blend)
+ if(held&&g.sign<0&&sipTime)t=Math.min(t,.42)
+ const target=t<.5?start.lerp(elbow,t*2):elbow.lerp(palm,2*t-1)
+ const surface=g.npc.resident.position.clone().sub(target)
+ surface.y=0
+ target.addScaledVector(surface.normalize(),.077-.038*t)
+ target.y+=.035*(1-t)
+ return target
+}
 function endGreeting(g){
  g.limb.arm.quaternion.copy(g.restArm)
  g.limb.elbow.quaternion.copy(g.restElbow)
  g.npc.stroll.speed=0
  g.npc.stroll.pause=.25
  g.npc.stroll.blocked=0
- g.npc.passed=g.tap>=holdEnd
+ g.npc.passed=g.tap>0&&Math.hypot(playerEye.x-g.npc.resident.position.x,playerEye.z-g.npc.resident.position.z)<=greetingRange
  g.npc.retry=g.npc.passed?0:1.25
  greeting=null
 }
@@ -2462,15 +2556,16 @@ function beginGreeting(npc){
  const limb=npc.limbs[side===1?1:0]
  const restArm=limb.arm.quaternion.clone(),restElbow=limb.elbow.quaternion.clone()
  const reach=npc.reach.clone();reach.x*=side
- greeting={npc,limb,restArm,restElbow,side,sign,reach,age:0,tap:0,withdraw:0}
+ greeting={npc,limb,restArm,restElbow,side,sign,reach,age:0,tap:0,withdraw:0,bag:[],next:0,kiss:0}
 }
 function stepGreeting(g,dt,allowed){
  const {npc,limb,restArm,restElbow,side,sign,reach}=g
  const actor=npc.resident,p=actor.position
  const {arm,elbow}=limb
  const x=playerEye.x-p.x,z=playerEye.z-p.z,d=Math.hypot(x,z)
+ releaseLean(g)
  g.age+=dt
- if(!g.withdraw&&(!allowed||d>1.92||(!g.tap&&g.age>4)||g.tap&&d>.79))g.withdraw=1
+ if(!g.withdraw&&(!allowed||d>1.92||(!g.tap&&g.age>4)||g.tap&&(d>.79||Math.hypot(playerEye.x-g.anchor.x,playerEye.z-g.anchor.z)>.018)))g.withdraw=1
  if(g.withdraw){
   const k=1-Math.exp(-18*dt)
   arm.quaternion.slerp(restArm,k);elbow.quaternion.slerp(restElbow,k)
@@ -2483,11 +2578,11 @@ function stepGreeting(g,dt,allowed){
  actor.rotation.y+=T.MathUtils.clamp(turn,-dt*5,dt*5)
  if(!g.tap){
   const step=Math.min(Math.max(0,d-.66),dt*.94*Math.max(0,Math.cos(turn)))
-  // Approach slightly from the shoulder side for shorter arms.
+  // Move alongside the player so the hand and cheek are both reachable.
   const lateral=sign*(-x*Math.cos(player.resident.rotation.y)+z*Math.sin(player.resident.rotation.y))
-  const shift=reach.length()<.38&&lateral<.34&&d<1.28&&Math.abs(turn)<.42
+  const shift=lateral<.54&&d<1.28&&Math.abs(turn)<.42
   const stride=shift?Math.min(step,.36*dt):step
-  const slide=shift?Math.min(.58*dt,.34-lateral)*side:0
+  const slide=shift?Math.min(.72*dt,.55-lateral)*side:0
   const nx=p.x+(x*stride+z*slide)/(d||1),nz=p.z+(z*stride-x*slide)/(d||1)
   if((step>0||slide)&&(Math.abs(nx)>3.88||nz>7||nz< -71||pedestrians.some(other=>{
    const q=other.resident.position
@@ -2497,21 +2592,28 @@ function stepGreeting(g,dt,allowed){
   const moved=Math.hypot(stride,slide)
   npc.walkPose(moved,moved/Math.max(dt,.001))
   if(shift||d>.674||Math.abs(turn)>.12)return
+  g.anchor=playerEye.clone()
   npc.walkPose(0,0)
   restArm.copy(arm.quaternion);restElbow.copy(elbow.quaternion)
  }
  g.tap+=dt
- // Solve a two-bone reach to the outer surface of Arin's shoulder.
- const target=new T.Vector3(sign*.19,1.455,-.035)
- player.resident.localToWorld(target)
- const surface=new T.Vector3(p.x-target.x,0,p.z-target.z).normalize()
- target.addScaledVector(surface,.079+.004*Math.sin(g.tap*3))
+ if(g.tap>=holdStart+10.1&&g.kiss<2.25&&(g.kiss||!sipTime))g.kiss+=dt
+ const kiss=T.MathUtils.smoothstep(g.kiss,0,.85)*(1-T.MathUtils.smoothstep(g.kiss,1.35,2.2))
+ const target=touchTarget(g)
  actor.worldToLocal(target)
  const direction=target.sub(arm.position)
- const span=direction.length(),a=elbow.position.length(),b=reach.length()
- if(span>a+b+.045){g.withdraw=1;return}
+ const a=elbow.position.length(),b=reach.length()
+ const vertical=Math.sqrt(Math.max(0,(a+b-.006)**2-direction.x**2-direction.z**2))
+ const drop=T.MathUtils.clamp(-direction.y-vertical,0,.195)
+ if(kiss>0)cheekPose(g,kiss)
+ else if(drop>0){
+  leanPose(npc,leanAxis,0,drop)
+  g.leaning=true
+  direction.y+=drop
+ }
+ const span=direction.length()
  direction.normalize()
- const length=Math.min(a+b-.002,Math.max(.21,span))
+ const length=Math.min(a+b-.002,Math.max(.16,span))
  const along=(length*length+a*a-b*b)/(2*length)
  const upper=new T.Vector3(side*.68,-1,0)
  upper.addScaledVector(direction,-upper.dot(direction)).normalize()
@@ -2519,10 +2621,10 @@ function stepGreeting(g,dt,allowed){
  const shoulderQ=new T.Quaternion().setFromUnitVectors(elbow.position.clone().normalize(),upper.clone().normalize())
  const forearm=direction.multiplyScalar(length).sub(upper).normalize().applyQuaternion(shoulderQ.clone().invert())
  const elbowQ=new T.Quaternion().setFromUnitVectors(reach.clone().normalize(),forearm)
- const weight=T.MathUtils.smoothstep(g.tap,.07,holdStart)*(1-T.MathUtils.smoothstep(g.tap,holdEnd,holdEnd+.46))
+ const weight=T.MathUtils.smoothstep(g.tap,.07,holdStart)*(1-.98*kiss)
  arm.quaternion.copy(restArm).slerp(shoulderQ,weight)
  elbow.quaternion.copy(restElbow).slerp(elbowQ,weight)
- if(g.tap>=holdEnd+.46)endGreeting(g)
+
 }
 function chooseGreeting(dt){
  const allowed=playing&&!!player&&!match&&!seated&&!jumpHeight&&!jumpSpeed&&Math.abs(playerEye.x)<4.12
