@@ -60,6 +60,13 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 #drinks button:disabled{opacity:.75}
 @media(max-width:780px){#drinks{top:21%}#drinks button{padding:6px 11px;font-size:12px}}
 #djView{top:auto;left:50%;right:auto;bottom:10%;transform:translateX(-50%);min-height:44px;font-weight:700;border-color:#ff62ac;background:#27102def;z-index:5}
+#pitPlay{inset:auto auto 12% 50%;transform:translateX(-50%);color:#ffdc97;border-color:#ffcd6b;font-weight:bold;min-height:44px}
+#casinoUI:not([hidden]){display:grid;place-items:center;position:fixed;inset:0;background:#090514ab;z-index:20}
+#casinoUI section{background:radial-gradient(ellipse at top,#205549,#092421);padding:18px;border:2px solid #deac56;border-radius:24px;text-align:center;width:min(92%,450px);box-shadow:0 12px 80px #000}
+#casinoUI button{position:static;min-height:44px;margin:4px;background:#ffd887;color:#281409;font-weight:800}
+#casinoUI #pitExit{background:#091b1c;color:white}
+#pitName{font: bold 29px Georgia;color:#ffdb98;margin:6px}
+#pitResult{font-size:18px;margin:14px auto}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
@@ -159,6 +166,11 @@ document.addEventListener('touchend',e=>{
 })()
 </script>
 <div id="drinks" hidden><button id="grab">Pick up</button><button id="cycleDrink" title="Next drink (B)">Next</button><button id="putBack" title="Return drink (R)">Return</button></div>
+<button hidden id="pitPlay">Play</button>
+<div id="casinoUI" hidden><section role="dialog" aria-label="Casino game">
+<small>N O V A　 ♦　 10 CHIPS PER ROUND</small><h2 id="pitName"></h2><div id="balance"></div>
+<div id="pitResult" aria-live="polite"></div><button id="betA"></button><button id="betB"></button>
+<button id="pitExit">Leave</button></section></div>
 <button id="djView" title="DJ view (C)" hidden>DJ view</button>
 <button id="playCue" hidden>Play snooker · P</button>
 <section id="snooker" hidden>
@@ -197,5 +209,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=f456cb2d"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=48235a28"></script></html>
 

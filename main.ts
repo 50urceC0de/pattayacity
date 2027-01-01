@@ -512,6 +512,94 @@ function clubRoute(x,d){
  if(Math.abs(x)>2.06&&d>23.82)return false
  return true
 }
+// NOVA occupies adjoining basement bays south of VELVET.
+const casinoNames=['Roulette','Blackjack','Slots','Baccarat','High Low','Three Card','Lucky 7','Wheel']
+const orbit=(a,r)=>({x:-6+r*Math.sin(a),d:28-r*Math.cos(a)})
+const pits=casinoNames.map((name,i)=>({...orbit(i*Math.PI/4,7.32),name,i}))
+function casinoRoute(x,d){
+ if(d<17.25)return clubRoute(x,d)
+ if(x< -15.1||x>3.45||d>39)return false
+ const radius=Math.hypot(x+6,d-28)
+ return radius>4.23&&!pits.some(t=>Math.hypot(x-t.x,d-t.d)<1.42)
+}
+function casinoHall(group){
+ const y=basementY,gold=0xf1ba63,oak=0x40162b
+ const {place,finish}=furnitureBatch(group)
+ const disc=(x,h,d,r,t,color)=>place(metalMaterial,x,y+h,-d,2*r,t,2*r,color)
+ const neon=(r,h,c)=>{
+  const o=part(group,new T.TorusGeometry(r,.026,6,96),new T.MeshBasicMaterial({color:c}),-6,y+h,-28)
+  o.rotation.x=Math.PI/2
+ }
+ box(-6,y-.13,-28,19.8,.26,23,oak)
+ box(-6,y+4.13,-28,19.8,.26,23,0x170d21)
+ box(-6,y+2,-39.5,19.8,4,.2,oak)
+ box(-9.93,y+2,-16.7,11.88,4,.2,oak)
+ for(const s of [-1,1]){
+  const x=-6+s*9.8
+  box(x,y+2,-28,.2,4,23,0x271828)
+  for(let i=0;i<16;i++){
+   const d=17.45+i*1.4
+   box(x-s*.14,y+2,-d,.14,3.76,1.26,i%2?0x56182e:0x23162e)
+   box(x-s*.22,y+2,-d,.025,3.52,.033,0xc6772e,true)
+  }
+  for(const h of [.15,3.76])box(-6,y+h,-39.36,19.42,.035,.03,gold,true)
+ }
+ const mark=(label,sub)=>paint(768,192,c=>{
+  c.fillStyle='#17111d';c.fillRect(0,0,768,192);c.strokeStyle='#e4b364';c.lineWidth=5;c.strokeRect(8,8,752,176)
+  c.fillStyle='#ffdda2';c.textAlign='center';c.font='bold 90px serif';c.fillText(label,384,108,704)
+  c.font='bold 31px sans-serif';c.fillText(sub,384,159,710)
+ })
+ panel(-6,y+2.54,-39.31,6.4,1.59,mark('N O V A','♦   CASINO   •   LIVE   ♦'))
+ panel(2.48,y+2.49,-17.04,2.1,.55,mark('EXIT ↑','STREET')).rotation.y=Math.PI
+ for(let i=0;i<4;i++){
+  const a=i*Math.PI/2
+  const p=orbit(a,3.83)
+  const face=panel(p.x,y+2.92,-p.d,2.52,.63,mark('N O V A','C O C K T A I L S'))
+  face.rotation.y=a
+ }
+ // Tiered revolving-show deck and continuous gold-edged island bar.
+ disc(-6,.32,28,2.65,.64,oak)
+ disc(-6,.65,28,2.6,.06,gold)
+ disc(-6,.69,28,2.48,.025,0x252037)
+ for(const [r,h] of [[2.62,.64],[3.77,.12],[4.02,1.11],[3.8,3.4],[2.64,3.81],[8.92,.02]])neon(r,h,h>2?0xff3281:0xffbd51)
+ for(const [r,t,h,c] of [[3.6,.24,.56,0x562033],[3.66,.34,1.09,0x231620]]){
+  const band=part(group,new T.TorusGeometry(r,t,12,96),new T.MeshPhongMaterial({color:c,shininess:64}),-6,y+h,-28)
+  band.rotation.x=Math.PI/2;band.scale.z=h<1?2.31:.27
+ }
+ for(let i=0;i<96;i++){
+  const {x,d}=orbit(i*Math.PI/48,3.85)
+  disc(x,.56,d,.025,.95,gold)
+  if(i%6===0)disc(x,3.74,d,.109,.49,gold)
+ }
+ for(const {x,d,name,i} of pits){
+  disc(x,.12,d,.71,.2,oak);disc(x,.49,d,.38,.8,gold)
+  disc(x,.95,d,1.15,.21,oak);disc(x,1.05,d,1.16,.05,gold)
+  disc(x,1.089,d,1.08,.04,i%2?0x075946:0x193654)
+  const label=mark(name.toUpperCase(),'♦   PLAY   •   10 CHIPS   ♦')
+  for(const angle of [0,Math.PI]){
+   const o=panel(x,y+2.37,-d,1.97,.5,label)
+   o.rotation.y=i*Math.PI/4+angle
+   o.translateZ(.016)
+  }
+  for(const s of [-1,1])disc(x+.67*s*Math.cos(i*Math.PI/4),3.31,d+.67*s*Math.sin(i*Math.PI/4),.015,1.4,gold)
+  for(let k=0;k<10;k++){
+   const p=k*Math.PI/5
+   disc(x+.83*Math.sin(p),1.16,d+.83*Math.cos(p),.064,.1,[gold,0xda173d,0xffffff][k%3])
+  }
+  if(i===0||i===7){
+   disc(x,1.15,d,.64,.09,gold)
+   for(let k=0;k<24;k++)disc(x+.5*Math.sin(k*Math.PI/12),1.21,d+.5*Math.cos(k*Math.PI/12),.071,.04,k%2?0xef1638:0x111111)
+   disc(x,1.26,d,.1,.21,gold)
+  }else if(i===2){
+   box(x, y+1.49,-d,.48,.77,1.26,oak)
+   panel(x-.25,y+1.51,-d,1.2,.49,mark('7   7   7','JACKPOT')).rotation.y=-Math.PI/2
+  }else for(let k=0;k<4;k++){
+   box(x-.315+k*.21,y+1.12,-d,.18,.012,.29,0xfff3e3)
+   disc(x-.315+k*.21,1.132,d,.04,.01,k%2?0x111111:0xcd1234)
+  }
+ }
+ finish()
+}
 const loungeTables=[[1.66,19],[2.18,21.35],[1.52,23.3]]
 function velvetRoute(x,d){
  if(d<17.15)return clubRoute(x,d)
@@ -631,8 +719,9 @@ function buildBasement(room){
   c.strokeStyle=teal;c.lineWidth=8;c.strokeRect(6,6,756,188)
   c.textAlign='center';c.fillStyle='white';c.font='900 81px sans-serif'
   c.fillText('UNDERGROUND',384,99,698)
-  c.fillStyle=teal;c.font='bold 45px sans-serif';c.fillText(room.velvet?'↓   B1   •   LIVE STAGE   ↓':'↓   B1   •   PARTY   ↓',384,163)
+  c.fillStyle=teal;c.font='bold 45px sans-serif';c.fillText(room.casino?'↓   B1   •   CASINO   ↓':room.velvet?'↓   B1   •   LIVE STAGE   ↓':'↓   B1   •   PARTY   ↓',384,163)
  })
+ if(room.casino)panel(0,2.49,.15,2.19,.51,sign('CASINO ↓','#ffcc55',2))
  panel(2.48,2.765,-8.73,2.25,.56,portal)
  panel(2.46,2.76,-6.24,2.13,.54,portal)
  for(const s of [-1,1]){
@@ -673,10 +762,10 @@ function buildBasement(room){
  lid.scale.set(2.37,.17,8.81);lid.rotation.x=-Math.atan(.5)
  // Lower landing, dance floor and the walls around the stair opening.
  const y=basementY
- box(0,y-.115,-22.25,8,.23,11.32,0x221b32)
+ if(!room.casino)box(0,y-.115,-22.25,8,.23,11.32,0x221b32)
  box(-1.32,y+1.98,-16.7,5.36,4,.2,ink)
- box(0,y+4.11,-22.27,8,.19,11.5,0x181323)
- box(0,y+2,-27.98,8.05,4.12,.2,ink)
+ if(!room.casino)box(0,y+4.11,-22.27,8,.19,11.5,0x181323)
+ if(!room.casino)box(0,y+2,-27.98,8.05,4.12,.2,ink)
  box(2.48,y+3.54,-16.92,2.31,1.04,.16,ink)
  const exit=paint(512,128,c=>{
   c.fillStyle='#101626';c.fillRect(0,0,512,128)
@@ -684,7 +773,8 @@ function buildBasement(room){
   c.fillText('↑  STREET',256,89)
  })
  panel(2.48,y+3.48,-17.02,1.94,.62,exit).rotation.y=Math.PI
- if(room.velvet)velvetRoom(group,room)
+ if(room.casino)casinoHall(group)
+ else if(room.velvet)velvetRoom(group,room)
  else{
  const parquet=panel(0,y+.006,-22.23,7.78,11.2,timber,-Math.PI/2)
  parquet.material=new T.MeshPhongMaterial({map:timber,shininess:35,specular:0x715477})
@@ -796,8 +886,8 @@ function fitRoom(i,k,color,logo,side,z){
  const obstacles=[]
  const {place,finish}=furnitureBatch(origin)
  const dye=club?0xc15367:pool?0x378783:0xbd7046
- const velvet=i===5,underground=i===3||velvet
- const venue={underground,velvet,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
+ const casino=i===7,velvet=i===5,underground=i===3||velvet||casino
+ const venue={casino,underground,velvet,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
  // Local depth increases into the building. Keep collision data beside each fixture.
@@ -1178,6 +1268,10 @@ function stockBar(venue,i){
   serve(13,dir*2.05,y,depth+.36)
  }
  if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,venue.underground?-3.4+n*.32:(n-7)*.43,1.43,6.78)
+ if(venue.casino)for(let i=0;i<32;i++){
+  const {x,d}=orbit(i*Math.PI/16,3.79)
+  serve(i%14,x,basementY+1.174,d)
+ }
  if(venue.velvet)for(const [x,d] of loungeTables)serve(12,x,basementY+1.12,d)
  if(venue.velvet)for(let j=0;j<10;j++)serve(j,-2.72,basementY+1.17,18.77+j*.47)
  if(i===3)for(let j=0;j<12;j++)serve(j,-2.92,basementY+1.18,18.98+j*.345)
@@ -1260,7 +1354,7 @@ for(let i=0;i<20;i++){
  origin.updateMatrix();scene.add(origin)
  const k=i<2?i+2:i===2?0:i===3?1:i
  const color=k===0?'#ffb933':k===2?'#ff162b':colors[k%6],height=8+(i*7%5)
- box(0,height/2+(i===3||i===5?3.23:1),-10.6,8,height,3.2,0x352338)
+ box(0,height/2+(i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
  box(0,0,-2,8,.38,4.8,0x54495b)
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
@@ -1792,7 +1886,7 @@ function updatePlayer(dt,dx,dz){
   if(x>13.55&&venueAt(x,z)?.underground){
    const depth=x-5
    const ceiling=depth<17?clubHeight(depth)+2.77:basementY+3.87
-   if(!clearScenery(x,z)||y<clubHeight(depth)+.16||y>ceiling){limit=Math.max(0,d-.17);break}
+   if(!clearScenery(x,z)||y<(venueAt(x,z)?.casino&&depth>=17?basementY:clubHeight(depth))+.16||y>ceiling){limit=Math.max(0,d-.17);break}
    continue
   }
   if(z>9.8||z< -73.8||y<playerEye.y-1.28||Math.abs(x)>4.55&&(y>3.02||!clearScenery(x,z))){
@@ -1865,7 +1959,105 @@ window.onblur=()=>{
  release()
  if(document.pointerLockElement===canvas)document.exitPointerLock()
 }
+const pitButton=document.querySelector('#pitPlay'),casinoUI=document.querySelector('#casinoUI')
+const result=document.querySelector('#pitResult'),balance=document.querySelector('#balance')
+const betA=document.querySelector('#betA'),betB=document.querySelector('#betB')
+let chips=200,game=-1,deck=[],hand=[],dealer=[],shown=0
+const bets=[['Red','Black'],['Deal'],['Spin'],['Player','Banker'],['Higher','Lower'],['Deal'],['Seven','Other'],['Spin']]
+const rank=c=>c%13+1,card=c=>'A23456789TJQK'[c%13]+'♠♥♦♣'[Math.floor(c/13)]
+const draw=()=>deck.splice(Math.floor(Math.random()*deck.length),1)[0]
+const dice=n=>Math.floor(Math.random()*n)
+function cardTotal(cards){
+ let value=cards.reduce((s,c)=>s+Math.min(10,rank(c)),0)
+ if(value<=11&&cards.some(c=>rank(c)===1))value+=10
+ return value
+}
+function buttons(a,b=''){
+ betA.textContent=a;betB.hidden=!b;betB.textContent=b
+ balance.textContent=chips+' chips  •  Free play'
+}
+function nextBet(){
+ if(chips<10){buttons('Refill 200 free chips');return}
+ if(game===4){
+  shown=draw()
+  buttons('Higher than '+card(shown),'Lower than '+card(shown))
+ }else buttons(bets[game][0],bets[game][1])
+}
+function pay(label,net){
+ chips+=net
+ result.textContent=label+'  ·  '+(net>0?'+'+net:net===0?'Push':net)
+ hand=[];nextBet()
+}
+function deal(b){
+ if(game<0)return
+ if(chips<10){chips=200;result.textContent='Free refill';nextBet();return}
+ const even=(label,won)=>pay(label,won?10:-10)
+ if(!hand.length)deck=Array.from({length:52},(_,i)=>i)
+ if(game===0){
+  const n=dice(37),red=[1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36].includes(n)
+  even(n+(n?red?' Red':' Black':' Green'),n!==0&&red!==b)
+ }else if(game===1){
+  if(!hand.length){hand=[draw(),draw()];dealer=[draw(),draw()]}
+  else if(!b)hand.push(draw())
+  if(!b&&cardTotal(hand)<21){
+   result.textContent=hand.map(card).join(' ')+' ('+cardTotal(hand)+')  •  Dealer '+card(dealer[0])
+   buttons('Hit','Stand');return
+  }
+  while(cardTotal(dealer)<17&&cardTotal(hand)<=21)dealer.push(draw())
+  const a=cardTotal(hand),d=cardTotal(dealer)
+  pay(hand.map(card).join(' ')+' ('+a+') vs '+dealer.map(card).join(' ')+' ('+d+')',a>21?-10:d>21?10:10*Math.sign(a-d))
+ }else if(game===2){
+  const reels=[dice(5),dice(5),dice(5)]
+  pay(reels.map(i=>'♦♣♥♠7'[i]).join('   '),[0,70,5,-10][new Set(reels).size])
+ }else if(game===3){
+  const value=()=>{const n=rank(draw());return n<10?n:0}
+  let a=(value()+value())%10,d=(value()+value())%10
+  if(Math.max(a,d)<8){
+   const third=a<=5?value():-1
+   if(third>=0)a=(a+third)%10
+   if(third<0?d<=5:d<=2||d===3&&third!==8||d===4&&third>=2&&third<=7||d===5&&third>=4&&third<=7||d===6&&third>=6&&third<=7)d=(d+value())%10
+  }
+  pay('Player '+a+'  /  Banker '+d,10*Math.sign(a-d)*(b?-1:1))
+ }else if(game===4){
+  deck.splice(shown,1)
+  const c=draw()
+  pay(card(shown)+' → '+card(c),10*Math.sign(rank(c)-rank(shown))*(b?-1:1))
+ }else if(game===5){
+  const cards=[draw(),draw(),draw()],r=cards.map(rank).sort((a,b)=>a-b)
+  const flush=cards.every(c=>Math.floor(c/13)===Math.floor(cards[0]/13))
+  const straight=new Set(r).size===3&&(r[2]-r[0]===2||r.join()==='1,12,13')
+  pay(cards.map(card).join('  '),straight&&flush?400:r[0]===r[2]?300:straight?60:flush?30:new Set(r).size===2?10:-10)
+ }else if(game===6){
+  const a=dice(6)+1,d=dice(6)+1
+  pay(a+' + '+d+' = '+(a+d),a+d===7?b?-10:50:b?2:-10)
+ }else{
+  const prize=[0,5,0,10,0,15,0,50][dice(8)]
+  pay('Wheel landed on '+prize,prize-10)
+ }
+}
+function nearbyPit(){
+ if(playerEye.x<22.2||seated||jumpHeight)return
+ return pits.find(t=>Math.hypot(playerEye.x-5-t.d,playerEye.z-venues[7].z-t.x)<2.43)
+}
+function openPit(){
+ const table=nearbyPit()
+ if(!table||game>=0)return
+ release()
+ if(document.pointerLockElement===canvas)document.exitPointerLock()
+ game=table.i;casinoUI.hidden=false;pitButton.hidden=true
+ document.querySelector('#pitName').textContent=table.name
+ result.textContent=['Pick a colour • zero loses','Reach 21 without going over','Pair +5 • triple +70','Closest to nine wins','Ace low • ties push','Pair or better wins','Seven +50 • Other +2','Spin for up to 50 chips'][game]
+ deck=Array.from({length:52},(_,i)=>i);nextBet()
+}
+function leavePit(){
+ if(hand.length)chips-=10
+ game=-1;hand=[];casinoUI.hidden=true;release()
+}
+betA.onclick=()=>deal(false);betB.onclick=()=>deal(true)
+pitButton.onclick=openPit;document.querySelector('#pitExit').onclick=leavePit
 window.onkeydown=e=>{
+ if(game>=0){if(e.code==='Escape')leavePit();return}
+ if(playing&&e.code==='KeyP'&&!e.repeat&&nearbyPit()){openPit();return}
  if(!playing||e.altKey||e.ctrlKey||e.metaKey)return
  if(match){
   if(e.code==='Escape')leaveTable()
@@ -1891,6 +2083,7 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>keys.delete(e.code)
 window.onpointerdown=e=>{
+ if(game>=0)return
  if(match){
   if(e.target===canvas){dragCue=e.pointerId;canvas.setPointerCapture(dragCue);pointCue(e)}
   return
@@ -1931,6 +2124,7 @@ const venueLabel=document.createElement('div')
 venueLabel.style.cssText='position:fixed;left:5%;top:calc(6% + 51px);font:600 12px system-ui;color:white;text-shadow:0 1px 4px black;pointer-events:none'
 document.body.append(venueLabel)
 function venueAt(x,z){
+ if(x>=22.15&&z< -16.01&&z> -36)return venues[7]
  if(Math.abs(x)<4.3)return null
  const row=Math.floor((8-z)/8)
  return venues[row*2+(x>0?1:0)]
@@ -2811,6 +3005,16 @@ function populateB1(room){
   n.resident.name='B1 '+kind+' '+variant
   troupe.push({n,x,d,yaw,phase,kind,variant,rest:n.limbs.map(l=>l.arm.rotation.z)})
  }
+ if(room.casino){
+  for(let i=0;i<5;i++){
+   const a=i*Math.PI*.4,p=orbit(a,1.55)
+   add([5,6,3,5,6][i],p.x,p.d,'dancer',i+1)
+   const member=troupe[i]
+   member.yaw=a;member.n.resident.position.y=basementY+.71
+  }
+  room.troupe=troupe
+  return
+ }
  if(room.velvet){
   add(5,-1.06,26,'performer',1)
   add(6,1.06,26,'performer',2)
@@ -2909,6 +3113,7 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  await addHarpy()
  populateB1(venues[3])
  populateB1(venues[5])
+ populateB1(venues[7])
  downloads.clear()
 })
 // Forearm-to-fingertip offsets measured in each mesh's bind pose.
@@ -3138,7 +3343,7 @@ function clearScenery(x,z){
  const depth=Math.abs(x)-5
  const local=room.side*(z-room.z)
  if(depth<-.46)return true
- if(room.underground&&depth>8.55)return room.velvet?velvetRoute(local,depth):clubRoute(local,depth)
+ if(room.underground&&depth>8.55)return room.casino?casinoRoute(local,depth):room.velvet?velvetRoute(local,depth):clubRoute(local,depth)
  if(depth>8.58||Math.abs(local)>3.52)return false
  return !room.obstacles.some(([l,r,f,b])=>local>l&&local<r&&depth>f&&depth<b)
 }
@@ -3163,7 +3368,7 @@ function movePlayer(dt){
  const rise=.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
  const below=room?.underground&&depth>8.55
  if(!seated){
-  if(below)p.y=1.61+clubHeight(depth)
+  if(below)p.y=1.61+(room.casino&&depth>=17?basementY:clubHeight(depth))
   else p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
  }
  const basement=venues[3]
@@ -3175,8 +3380,13 @@ function movePlayer(dt){
  animateB1(basement,elapsed,p)
  venues[5].lower.visible=room===venues[5]&&depth>0
  performVelvet(venues[5],elapsed)
+ venues[7].lower.visible=room===venues[7]&&depth>0
+ animateB1(venues[7],elapsed,p)
+ const pit=game<0&&nearbyPit()
+ pitButton.hidden=!pit
+ if(pit)pitButton.textContent='Play '+pit.name+(compact?'':' [P]')
  const inside=room&&depth>0
- const title=room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
+ const title=room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  updateVotives(p,elapsed)
@@ -3191,7 +3401,18 @@ function movePlayer(dt){
   activeLight.color.set(stage?0xff3676:0xffd1ad)
   activeLight.intensity=stage?20:8
   downlight.intensity=stage?65+9*Math.sin(elapsed*13.4):0
-  if(stage&&room.velvet){
+  if(stage&&room.casino){
+   activeLight.color.set(0xffe0b2);activeLight.intensity=10
+   signs.forEach((light,j)=>{
+    const a=j*Math.PI/2+elapsed*.34
+    light.position.set(33+2.22*Math.cos(a),basementY+3.16,room.z-6+2.22*Math.sin(a))
+    light.color.set([0xff307d,0x666eff,0xffba51,0xff3062][j]);light.intensity=17
+   })
+   downlight.position.set(33,.31,room.z-6)
+   downlight.target.position.set(33+Math.sin(elapsed),basementY,room.z-6+Math.cos(elapsed))
+   downlight.color.set(0xffebcf);downlight.intensity=34
+   downlight.shadow.needsUpdate=!compact
+  }else if(stage&&room.velvet){
    activeLight.color.set(0xffdeb5);activeLight.intensity=6
    signs.forEach((light,j)=>{
     light.position.set(j<2?24.5+j*3:30.37,basementY+2.75,room.z+[-1.8,1.4,-1.22,1.22][j])
@@ -3242,6 +3463,7 @@ readyNPC.then(async()=>{
 function frame(){
  const dt=Math.min(clock.getDelta(),.06)
  if(match){renderTable(dt);return}
+ if(game>=0){renderer.render(scene,camera);return}
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  const oldX=playerEye.x,oldZ=playerEye.z
