@@ -1,3 +1,4 @@
+import profile9 from './assets/d0090872-ead6-48b8-8bd2-953af8904452/53c56efd-7ad9-414b-978f-23fe547ab050.json'
 import profile8 from './assets/221a6340-3c7e-4574-ab7b-d44e61b8e09e/7c8db6b2-0f5d-4ebf-8a27-4dbff48ada9e.json'
 import profile7 from './assets/38969fab-b0fc-44ef-9d2c-bfb30700bcfa/beb98d83-068c-494e-91e1-e6ca126ff90a.json'
 import profile1 from './assets/4934f259-1f33-4d00-a5de-085b8846ae22/c655aecc-97fe-4967-b47f-98493f149e62.json'
@@ -83,7 +84,7 @@ const ultra=!compact && renderer.capabilities?.maxTextureSize>=8192 && (navigato
 const quality=ultra?'8K':'4K'
 const streetPhotos=[]
 let playing=false
-const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7,profile8]
+const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7,profile8,profile9]
 const files={}
 function paths(id,part){
  const owner=profiles[id-1].sharedWith||id
@@ -975,7 +976,7 @@ function shopReflections(){
  return t
 }
 const reflections=hdr?shopReflections():null
-async function loadCharacterPart(name,id=3){
+async function loadCharacterPart(name,id=3,shared=null){
  const [packed,base,detail]=(await chunks(name,id)).split('.')
  const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
@@ -1010,6 +1011,32 @@ async function loadCharacterPart(name,id=3){
   const t=await new T.TextureLoader().loadAsync('data:image/webp;base64,'+s)
   t.anisotropy=compact?2:4
   return t
+ }
+ if(id===9){
+  // Mira shares Lin's CC0 face and eyes. The outfit and accessories use
+  // the material ranges exported with Mira's mesh.
+  const [silk,twill]=await Promise.all([texture(base),texture(detail)])
+  silk.colorSpace=twill.colorSpace=T.SRGBColorSpace
+  const materials={
+   Skin:{map:shared[0].material.map,normalMap:shared[0].material.normalMap,normalScale:new T.Vector2(.5,.5)},
+   Eyes:{map:shared[1].material.map,roughness:.21},
+   'Honey brown':{color:0x855332},Ivory:{map:silk,roughness:.39},
+   Sand:{map:twill,roughness:.72},Camel:{color:0xa57855,roughness:.32},
+   Sash:{color:0x704326},Brass:{color:0xf7bd66,metalness:.78,roughness:.23},
+   Scarf:{color:0xf2cb9b}
+  }
+  let offset=0
+  const slots=profile9.groups.map(([key,length],slot)=>{
+   g.addGroup(offset,length,slot)
+   offset+=length
+   return new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.55,envMap:reflections,envMapIntensity:.5,...materials[key]})
+  })
+  if(offset!==count)throw Error('Invalid Mira material groups')
+  const mira=new T.SkinnedMesh(g,slots)
+  mira.name='mira'
+  mira.receiveShadow=true
+  mira.frustumCulled=false
+  return mira
  }
  const map=await texture(name==='body'?await chunks(ultra?'ultra':'skin'):base)
  map.colorSpace=T.SRGBColorSpace
@@ -1517,7 +1544,7 @@ function roam(dt){
   }
   for(const [i,side] of [-1,1].entries()){
    if(model){
-    limbs[i].arm.rotation.z=-side*(model.id===8?1.32:model.id===6?1.36:model.id===7?1.37:1.43)
+    limbs[i].arm.rotation.z=-side*(model.id===9?1.24:model.id===8?1.32:model.id===6?1.36:model.id===7?1.37:1.43)
     limbs[i].elbow.rotation.z=-side*.112
     continue
    }
@@ -1575,44 +1602,17 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
 
  const meshes=await Promise.all([loadCharacterPart('body'),loadCharacterPart('jean'),loadCharacterPart('shirt'),loadCharacterPart('eyes'),loadCharacterPart('hair')])
  pedestrians.push(pedestrian(meshes,false,true),pedestrian(maliParts(meshes),false,true,true))
- let arin,naraMeshes
+ let arin,naraMeshes,linParts
  for(const model of kit){
   const parts=await Promise.all(model.parts.map(name=>loadCharacterPart(name,model.id)))
   if(model.id===5)arin=arinParts(parts)
-  if(model.id===6)naraMeshes=naraParts(parts)
+  if(model.id===6){linParts=parts;naraMeshes=naraParts(parts)}
   pedestrians.push(pedestrian(parts,false,true,false,model))
  }
  pedestrians.push(pedestrian(arin,false,true,false,{...kit[0],id:7}))
- const nara=pedestrian(naraMeshes,false,true,false,{...kit[1],id:8})
- pedestrians.push(nara)
- const labelMap=paint(384,96,c=>{
-  c.fillStyle='#100e26';c.fillRect(0,0,384,96)
-  c.strokeStyle='#60ffe1';c.lineWidth=6;c.strokeRect(3,3,378,90)
-  c.font='bold 58px sans-serif';c.textAlign='center';c.fillStyle='#fff';c.fillText('NARA',192,69)
- })
- const badge=new T.Sprite(new T.SpriteMaterial({map:labelMap,depthWrite:false,toneMapped:false}))
- badge.scale.set(.58,.145,1);badge.position.y=1.91;nara.resident.add(badge)
- const find=document.querySelector('#findNara')
- find.onclick=()=>{
-  release()
-  const p=nara.resident.position
-  for(let i=0;i<32;i++){
-   const angle=nara.resident.rotation.y+i*Math.PI/16
-   const x=p.x+Math.sin(angle)*2.65,z=p.z+Math.cos(angle)*2.65
-   if(Math.abs(x)>4.35||!clearAt(x,z))continue
-   const ray=new T.Line3(new T.Vector3(x,p.y,z),p.clone())
-   if(pedestrians.some(other=>other!==nara&&ray.closestPointToPoint(other.resident.position,true,new T.Vector3()).distanceTo(other.resident.position)<.43))continue
-   camera.position.set(x,1.61,z)
-   camera.lookAt(p.x,1,p.z)
-   nara.resident.rotation.y=angle
-   nara.stroll.pause=10
-   nara.stroll.speed=0
-   trackShadows(z)
-   return
-  }
-  camera.lookAt(p.x,1,p.z)
- }
- camera.lookAt(nara.resident.position.x,1,nara.resident.position.z)
+ pedestrians.push(pedestrian(naraMeshes,false,true,false,{...kit[1],id:8}))
+ const mira=await loadCharacterPart('mira',9,linParts)
+ pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  downloads.clear()
 })
 function updateCrowd(dt,time){
