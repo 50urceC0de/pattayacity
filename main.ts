@@ -163,6 +163,30 @@ const files={
  "npc3-ultra5.dat": [
   144592,
   "8853f416ad3c"
+ ],
+ "npc5-brown0.dat": [
+  16026,
+  "e44a7ca08c51"
+ ],
+ "npc5-kai0.dat": [
+  579454,
+  "432ee220992e"
+ ],
+ "npc5-parted0.dat": [
+  132658,
+  "299a9574b54f"
+ ],
+ "npc6-hazel0.dat": [
+  16074,
+  "b5d87ebeebb3"
+ ],
+ "npc6-lin0.dat": [
+  540498,
+  "2947408ff006"
+ ],
+ "npc6-longhair0.dat": [
+  189230,
+  "911397d06243"
  ]
 }
 const selected=Object.keys(files).filter(f=>!f.startsWith(ultra?'npc3-skin':'npc3-ultra'))
@@ -195,8 +219,8 @@ async function download(file){
  return data
 }
 const downloads=new Map(selected.map(file=>[file,download(file)]))
-async function chunks(name){
- const keys=selected.filter(f=>f.startsWith('npc3-'+name)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+async function chunks(name,id=3){
+ const keys=selected.filter(f=>f.startsWith('npc'+id+'-'+name)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
  return (await Promise.all(keys.map(k=>downloads.get(k)))).join('')
 }
 
@@ -1026,8 +1050,8 @@ function shopReflections(){
  return t
 }
 const reflections=hdr?shopReflections():null
-async function loadRadient(name){
- const [packed,base,detail]=(await chunks(name)).split('.')
+async function loadCharacterPart(name,id=3){
+ const [packed,base,detail]=(await chunks(name,id)).split('.')
  const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
  const buffer=await new Response(stream).arrayBuffer()
@@ -1080,6 +1104,14 @@ async function loadRadient(name){
   mat.roughness=name==='eyes'?.16:.42
  }
  if(name==='hair'){mat.alphaTest=.37;mat.alphaToCoverage=true}
+ if(id!==3){
+  mat.envMap=reflections
+  mat.envMapIntensity=.43
+  mat.roughness=.52
+  if(name==='kai'||name==='lin')kitOutfit(mat,id===6)
+  else if(name==='brown'||name==='hazel')mat.roughness=.16
+  else{mat.alphaTest=.32;mat.color.set(id===5?0x48312a:0x642936)}
+ }
  const mesh=new T.SkinnedMesh(g,mat)
  mesh.name=name
  mesh.receiveShadow=true
@@ -1154,7 +1186,40 @@ function maliParts(source){
  })
 }
 
-function pedestrian(parts,second,third=false,mali=false){
+// Quaternius Universal Base Characters (CC0). Coordinates below are the
+// original FBX bind positions in metres, converted to Three's Y-up axes.
+const kit=[
+ {id:5,title:'NPC 05 • KAI',parts:['kai','brown','parted'],hip:[.97,-.003],knee:[-.471,-.027],foot:[-.436,-.026],shoulder:[.184,1.425,-.055],elbow:[.282,-.013],neck:[1.6,-.017],spawn:[-2.72,-4.9,.39],goal:[-1.5,5.4],pause:1.2},
+ {id:6,title:'NPC 06 • LIN',parts:['lin','hazel','longhair'],hip:[1.007,-.036],knee:[-.444,-.012],foot:[-.507,-.024],shoulder:[.131,1.4,-.082],elbow:[.244,-.017],neck:[1.534,-.064],spawn:[1.33,-6.3,-.28],goal:[2.7,3.7],pause:2.8}
+]
+function kitOutfit(mat,lin){
+ mat.customProgramCacheKey=()=>lin?'lin-coral':'kai-navy'
+ mat.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 vGarment;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   vGarment=position;
+  `)
+  shader.fragmentShader='varying vec3 vGarment;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   float across=abs(vGarment.x);
+   float high=vGarment.y;
+   float collar=${lin?'1.395':'1.478'}+0.052*smoothstep(0.0,0.093,across);
+   float sleeve=${lin?'0.208':'0.342'};
+   float hem=${lin?'0.80':'0.635'};
+   float waist=${lin?'1.101':'1.036'};
+   float edge=min(min(high-hem,collar-high),sleeve-across);
+   float cloth=smoothstep(-0.003,0.003,edge);
+   vec3 topDye=${lin?'vec3(0.93,0.09,0.055)':'vec3(0.012,0.044,0.14)'};
+   vec3 shortsDye=${lin?'vec3(0.021,0.078,0.18)':'vec3(0.42,0.29,0.16)'};
+   vec3 dye=high>waist?topDye:shortsDye;
+   float trim=min(abs(high-waist),min(abs(high-hem-0.021),abs(collar-high-0.009)));
+   dye=mix(vec3(0.96,0.78,0.51),dye,smoothstep(0.004,0.007,trim));
+   diffuseColor.rgb=mix(diffuseColor.rgb,dye,cloth);
+  `)
+ }
+}
+
+function pedestrian(parts,second,third=false,mali=false,model=null){
 const resident=new T.Group()
 resident.name='NPC 01 • VOLT'
 resident.position.set(-1.18,.006,2.76)
@@ -1187,13 +1252,21 @@ let neck
 if(third){
  for(const [i,side] of [-1,1].entries()){
   const {hip,knee,ankle,arm,elbow}=limbs[i]
+  if(model){
+   hip.position.set(side*.082,...model.hip)
+   knee.position.set(0,...model.knee)
+   ankle.position.set(0,...model.foot)
+   arm.position.set(side*model.shoulder[0],model.shoulder[1],model.shoulder[2])
+   elbow.position.set(side*model.elbow[0],0,model.elbow[1])
+   continue
+  }
   hip.position.set(side*.055,.961,-.003)
   knee.position.set(side*.061,-.46,.015)
   ankle.position.set(side*.011,-.395,-.019)
   arm.position.set(side*.162,1.404,.02)
   elbow.position.set(side*.143,-.21,-.008)
  }
- neck=joint(pelvis,0,1.50,.008)
+ neck=joint(pelvis,0,...(model?model.neck:[1.50,.008]))
  bones.push(neck)
 }
 function rig(mesh){
@@ -1308,6 +1381,11 @@ function roam(dt){
    resident.add(mesh)
   }
   for(const [i,side] of [-1,1].entries()){
+   if(model){
+    limbs[i].arm.rotation.z=-side*(model.id===5?1.43:1.36)
+    limbs[i].elbow.rotation.z=-side*.112
+    continue
+   }
    limbs[i].arm.rotation.z=-side*.352
    limbs[i].elbow.rotation.z=-side*.15
   }
@@ -1316,6 +1394,13 @@ function roam(dt){
   resident.rotation.y=.22
   stroll.goal.set(-2.35,0,5.65)
   stroll.pause=1.65
+  if(model){
+   resident.name=model.title
+   resident.position.set(model.spawn[0],.009,model.spawn[1])
+   resident.rotation.y=model.spawn[2]
+   stroll.goal.set(model.goal[0],0,model.goal[1])
+   stroll.pause=model.pause
+  }
   if(mali){
    resident.name='NPC 04 • MALI'
    resident.position.set(2.63,.006,-2.65)
@@ -1339,6 +1424,7 @@ function roam(dt){
  origin=previous
 function idleNPC(time){
  if(third){
+  if(model)time+=model.pause*2
   if(mali)time+=3.4
   neck.rotation.y=Math.sin(time*.67)*.16
   neck.rotation.x=Math.cos(time*1.52)*.024
@@ -1370,8 +1456,12 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  const second=parts.map((m,index)=>tailor(m,index===1))
  pedestrians.push(pedestrian(parts,false),pedestrian(second,true))
 
- const meshes=await Promise.all([loadRadient('body'),loadRadient('jean'),loadRadient('shirt'),loadRadient('eyes'),loadRadient('hair')])
+ const meshes=await Promise.all([loadCharacterPart('body'),loadCharacterPart('jean'),loadCharacterPart('shirt'),loadCharacterPart('eyes'),loadCharacterPart('hair')])
  pedestrians.push(pedestrian(meshes,false,true),pedestrian(maliParts(meshes),false,true,true))
+ for(const model of kit){
+  const parts=await Promise.all(model.parts.map(name=>loadCharacterPart(name,model.id)))
+  pedestrians.push(pedestrian(parts,false,true,false,model))
+ }
  downloads.clear()
 })
 function updateCrowd(dt,time){

@@ -5,7 +5,7 @@ export default {
   plugins: [{
     name: 'street-source',
     generateBundle(){
-      for(const fileName of ['npc1-0.dat','npc1-1.dat',...readdirSync('.').filter(f=>/^npc3-\w+\.dat$/.test(f))]){
+      for(const fileName of ['npc1-0.dat','npc1-1.dat',...readdirSync('.').filter(f=>/^npc[356]-\w+\.dat$/.test(f))]){
         this.emitFile({type:'asset',fileName,source:readFileSync(fileName)})
       }
     },
