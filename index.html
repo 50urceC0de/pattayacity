@@ -59,6 +59,7 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 #drinks #grab{border-color:#8af4d4;color:#b3ffe7}
 #drinks button:disabled{opacity:.75}
 @media(max-width:780px){#drinks{top:21%}#drinks button{padding:6px 11px;font-size:12px}}
+#djView{top:auto;left:50%;right:auto;bottom:10%;transform:translateX(-50%);min-height:44px;font-weight:700;border-color:#ff62ac;background:#27102def;z-index:5}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
@@ -158,6 +159,7 @@ document.addEventListener('touchend',e=>{
 })()
 </script>
 <div id="drinks" hidden><button id="grab">Pick up</button><button id="cycleDrink" title="Next drink (B)">Next</button><button id="putBack" title="Return drink (R)">Return</button></div>
+<button id="djView" title="DJ view (C)" hidden>DJ view</button>
 <button id="playCue" hidden>Play snooker · P</button>
 <section id="snooker" hidden>
  <div class="scores"><button id="leaveCue">Exit</button><strong id="score"></strong><button id="rack">Re-rack</button></div>
@@ -195,5 +197,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=598369b8"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=8a963050"></script></html>
 
