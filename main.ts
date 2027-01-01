@@ -1087,7 +1087,74 @@ async function loadRadient(name){
  return mesh
 }
 
-function pedestrian(parts,second,third=false){
+// Mali shares the FBX maps. Fit opaque fabric in the bind pose, before
+// skinning, so both the seams and the pattern follow her walking rig.
+function maliParts(source){
+ return source.filter(m=>['body','eyes','hair'].includes(m.name)).map(m=>{
+  const body=m.name==='body'
+  const g=body?m.geometry.clone():m.geometry
+  const material=m.material.clone()
+  if(m.name==='hair')material.color.set(0x462536)
+  if(body){
+   const p=g.attributes.position
+   const fit=new Float32Array(p.count)
+   const smooth=T.MathUtils.smoothstep
+   for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i)
+    const front=smooth(z,-.05,.09)
+    const neckline=1.334+front*(.076+.03*smooth(x,0,.078))-.075*smooth(x,.115,.18)
+    const band=Math.min(y-1.229,neckline-y,.184-x)
+    const strap=Math.min(y-1.292,1.517-y,.013-Math.abs(x-.092-.019*smooth(y,1.32,1.5)))
+    const waist=1.043+.033*smooth(x,.04,.175)
+    const leg=.802+(.136+.044*front)*smooth(x,.032,.192)
+    const bottom=Math.min(waist-y,y-leg,.218-x)
+    fit[i]=Math.max(band,strap,bottom)
+    if(band>0&&z>.17){
+     const edge=smooth(band,0,.028)
+     p.setZ(i,z+edge*(.003-.84*Math.max(0,z-.246)))
+    }
+    // Slightly narrower jaw, preserving the eye sockets and hairline.
+    if(y>1.505&&y<1.623)p.setX(i,p.getX(i)*(1-.084*Math.sin((y-1.505)*Math.PI/.118)))
+   }
+   g.setAttribute('fabricDistance',new T.BufferAttribute(fit,1))
+   material.color.set(0xffe2cf)
+   material.customProgramCacheKey=()=>'mali-swimwear-v1'
+   material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float fabricDistance; varying float vFit; varying vec2 vWeave;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     vFit=fabricDistance;
+     vWeave=position.xy;
+    `)
+    shader.fragmentShader='varying float vFit; varying vec2 vWeave;\n'+shader.fragmentShader
+     .replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float seamWidth=clamp(fwidth(vFit)*0.55,0.0004,0.003);
+      float fabric=smoothstep(-seamWidth,seamWidth,vFit);
+      float piping=1.0-smoothstep(0.006-seamWidth,0.006+seamWidth,vFit);
+      float stripe=0.5+0.5*cos(171.0*(vWeave.y-abs(vWeave.x)*0.46));
+      vec3 teal=mix(vec3(0.003,0.17,0.19),vec3(0.005,0.43,0.38),stripe);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(teal,vec3(0.97,0.56,0.13),piping),fabric);
+     `)
+     .replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,mix(0.56,0.29,piping),fabric);
+     `)
+     .replace('#include <normal_fragment_maps>',`
+      vec3 fabricNormal=normal;
+      #include <normal_fragment_maps>
+      normal=normalize(mix(normal,fabricNormal,fabric));
+     `)
+   }
+  }
+  const part=new T.SkinnedMesh(g,material)
+  part.name=m.name
+  part.receiveShadow=true
+  part.frustumCulled=false
+  return part
+ })
+}
+
+function pedestrian(parts,second,third=false,mali=false){
 const resident=new T.Group()
 resident.name='NPC 01 • VOLT'
 resident.position.set(-1.18,.006,2.76)
@@ -1249,6 +1316,15 @@ function roam(dt){
   resident.rotation.y=.22
   stroll.goal.set(-2.35,0,5.65)
   stroll.pause=1.65
+  if(mali){
+   resident.name='NPC 04 • MALI'
+   resident.position.set(2.63,.006,-2.65)
+   resident.rotation.y=-.65
+   resident.scale.set(.965,.943,.97)
+   stroll.goal.set(.78,0,4.85)
+   stroll.pause=3.25
+   stroll.pace=.94
+  }
  }else{
  const body=rig(parts[0])
  animatedParts.push(body,parts[1])
@@ -1263,6 +1339,7 @@ function roam(dt){
  origin=previous
 function idleNPC(time){
  if(third){
+  if(mali)time+=3.4
   neck.rotation.y=Math.sin(time*.67)*.16
   neck.rotation.x=Math.cos(time*1.52)*.024
   return
@@ -1294,7 +1371,7 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  pedestrians.push(pedestrian(parts,false),pedestrian(second,true))
 
  const meshes=await Promise.all([loadRadient('body'),loadRadient('jean'),loadRadient('shirt'),loadRadient('eyes'),loadRadient('hair')])
- pedestrians.push(pedestrian(meshes,false,true))
+ pedestrians.push(pedestrian(meshes,false,true),pedestrian(maliParts(meshes),false,true,true))
  downloads.clear()
 })
 function updateCrowd(dt,time){
