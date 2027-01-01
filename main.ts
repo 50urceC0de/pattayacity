@@ -514,91 +514,218 @@ function clubRoute(x,d){
 }
 // NOVA occupies adjoining basement bays south of VELVET.
 const casinoNames=['Roulette','Blackjack','Slots','Baccarat','High Low','Three Card','Lucky 7','Wheel']
-const orbit=(a,r)=>({x:-6+r*Math.sin(a),d:28-r*Math.cos(a)})
-const pits=casinoNames.map((name,i)=>({...orbit(i*Math.PI/4,7.32),name,i}))
+const novaX=2.48,novaD=40
+const orbit=(a,r)=>({x:novaX+r*Math.sin(a),d:novaD-r*Math.cos(a)})
+const pits=casinoNames.map((name,i)=>{
+ const [x,d]=[[-3.65,33.4],[3.65,33.4],[-8,38],[8,38],[-7,45],[7,45],[-3.4,49],[3.4,49]][i]
+ return {x:novaX+x,d,name,i}
+})
+const cabinets=[],columnsN=[],novaChairs=[],novaGuests=[]
 function casinoRoute(x,d){
  if(d<17.25)return clubRoute(x,d)
- if(x< -15.1||x>3.45||d>39)return false
- const radius=Math.hypot(x+6,d-28)
- return radius>4.23&&!pits.some(t=>Math.hypot(x-t.x,d-t.d)<1.42)
+ if(d<28.5)return Math.abs(x-novaX)<1.24
+ if(Math.abs(x-novaX)>12.68||d>54.44||Math.hypot(x-novaX,d-novaD)<4.41)return false
+ return !columnsN.some(o=>Math.hypot(x-o.x,d-o.d)<.83)
+  &&!pits.some(o=>Math.hypot(x-o.x,d-o.d)<1.48)
+  &&!novaChairs.some(o=>Math.hypot(x-o.x,d-o.d)<.49)
+  &&!cabinets.some(o=>Math.abs(x-o.x)<.71&&Math.abs(d-o.d)<.73)
 }
 function casinoHall(group){
- const y=basementY,gold=0xf1ba63,oak=0x40162b
+ const y=basementY,X=novaX,D=novaD,gold=0xe7ad61,oak=0x32161b,ebony=0x190f16
  const {place,finish}=furnitureBatch(group)
  const disc=(x,h,d,r,t,color)=>place(metalMaterial,x,y+h,-d,2*r,t,2*r,color)
- const neon=(r,h,c)=>{
-  const o=part(group,new T.TorusGeometry(r,.026,6,96),new T.MeshBasicMaterial({color:c}),-6,y+h,-28)
+ const trim=(r,h,c,thick=.022)=>{
+  const o=part(group,new T.TorusGeometry(r,thick,6,96),new T.MeshBasicMaterial({color:c}),X,y+h,-D)
   o.rotation.x=Math.PI/2
  }
- box(-6,y-.13,-28,19.8,.26,23,oak)
- box(-6,y+4.13,-28,19.8,.26,23,0x170d21)
- box(-6,y+2,-39.5,19.8,4,.2,oak)
- box(-9.93,y+2,-16.7,11.88,4,.2,oak)
- for(const s of [-1,1]){
-  const x=-6+s*9.8
-  box(x,y+2,-28,.2,4,23,0x271828)
-  for(let i=0;i<16;i++){
-   const d=17.45+i*1.4
-   box(x-s*.14,y+2,-d,.14,3.76,1.26,i%2?0x56182e:0x23162e)
-   box(x-s*.22,y+2,-d,.025,3.52,.033,0xc6772e,true)
+ const novaMap=(name,u=1,v=1)=>photo('./assets/nova/'+name+'.webp',u,v)
+ const carpet=novaMap('carpet',10,10),stoneFloor=novaMap('marble',2,11),amber=novaMap('amber',14,1)
+ const screens=['blue','ruby','plum'].map(n=>novaMap(n))
+ const walnut=new T.MeshPhongMaterial({map:timber,color:0x814229,shininess:49,specular:0xe1b88a})
+ const mark=paint(1024,180,c=>{
+  c.fillStyle='#241213';c.fillRect(0,0,1024,180)
+  c.fillStyle='#ffdf98';c.textAlign='center';c.font='600 112px sans-serif';c.fillText('N O V A',512,130)
+  c.strokeStyle='#ffcb71';c.lineWidth=4
+  for(const s of [-1,1])for(let j=0;j<4;j++){
+   c.beginPath();c.moveTo(512+s*250,140);c.lineTo(512+s*(302+j*34),42+j*16);c.lineTo(512+s*500,42+j*16);c.stroke()
   }
-  for(const h of [.15,3.76])box(-6,y+h,-39.36,19.42,.035,.03,gold,true)
- }
- const mark=(label,sub)=>paint(768,192,c=>{
-  c.fillStyle='#17111d';c.fillRect(0,0,768,192);c.strokeStyle='#e4b364';c.lineWidth=5;c.strokeRect(8,8,752,176)
-  c.fillStyle='#ffdda2';c.textAlign='center';c.font='bold 90px serif';c.fillText(label,384,108,704)
-  c.font='bold 31px sans-serif';c.fillText(sub,384,159,710)
  })
- panel(-6,y+2.54,-39.31,6.4,1.59,mark('N O V A','♦   CASINO   •   LIVE   ♦'))
- panel(2.48,y+2.49,-17.04,2.1,.55,mark('EXIT ↑','STREET')).rotation.y=Math.PI
- for(let i=0;i<4;i++){
-  const a=i*Math.PI/2
-  const p=orbit(a,3.83)
-  const face=panel(p.x,y+2.92,-p.d,2.52,.63,mark('N O V A','C O C K T A I L S'))
-  face.rotation.y=a
- }
- // Tiered revolving-show deck and continuous gold-edged island bar.
- disc(-6,.32,28,2.65,.64,oak)
- disc(-6,.65,28,2.6,.06,gold)
- disc(-6,.69,28,2.48,.025,0x252037)
- for(const [r,h] of [[2.62,.64],[3.77,.12],[4.02,1.11],[3.8,3.4],[2.64,3.81],[8.92,.02]])neon(r,h,h>2?0xff3281:0xffbd51)
- for(const [r,t,h,c] of [[3.6,.24,.56,0x562033],[3.66,.34,1.09,0x231620]]){
-  const band=part(group,new T.TorusGeometry(r,t,12,96),new T.MeshPhongMaterial({color:c,shininess:64}),-6,y+h,-28)
-  band.rotation.x=Math.PI/2;band.scale.z=h<1?2.31:.27
- }
- for(let i=0;i<96;i++){
-  const {x,d}=orbit(i*Math.PI/48,3.85)
-  disc(x,.56,d,.025,.95,gold)
-  if(i%6===0)disc(x,3.74,d,.109,.49,gold)
- }
- for(const {x,d,name,i} of pits){
-  disc(x,.12,d,.71,.2,oak);disc(x,.49,d,.38,.8,gold)
-  disc(x,.95,d,1.15,.21,oak);disc(x,1.05,d,1.16,.05,gold)
-  disc(x,1.089,d,1.08,.04,i%2?0x075946:0x193654)
-  const label=mark(name.toUpperCase(),'♦   PLAY   •   10 CHIPS   ♦')
-  for(const angle of [0,Math.PI]){
-   const o=panel(x,y+2.37,-d,1.97,.5,label)
-   o.rotation.y=i*Math.PI/4+angle
-   o.translateZ(.016)
+ // Brass-lined approach opens into a column-free central sightline.
+ box(X,y-.095,-22.5,3.3,.19,12,oak)
+ box(X,y+3.46,-22.55,3.3,.19,11.86,ebony)
+ for(const s of [-1,1]){
+  box(X+s*1.57,y+1.7,-22.5,.14,3.4,11.88,oak)
+  for(let j=0;j<8;j++){
+   box(X+s*1.48,y+1.72,-17.4-j*1.42,.035,3.32,.035,gold,true)
+   box(X+s*1.43,y+1.79,-17.4-j*1.42,.12,.62,.13,0xffd894,true)
   }
-  for(const s of [-1,1])disc(x+.67*s*Math.cos(i*Math.PI/4),3.31,d+.67*s*Math.sin(i*Math.PI/4),.015,1.4,gold)
-  for(let k=0;k<10;k++){
-   const p=k*Math.PI/5
-   disc(x+.83*Math.sin(p),1.16,d+.83*Math.cos(p),.064,.1,[gold,0xda173d,0xffffff][k%3])
+  box(X+s*7.38,y+2.88,-28.13,11.72,5.85,.21,oak)
+  box(X+s*13.27,y+2.89,-41.48,.22,5.85,26.87,oak)
+ }
+ box(X,y+4.62,-28.12,3.08,2.44,.2,oak)
+ panel(X,y+2.51,-28.28,2.74,.56,sign('EXIT ↑','#ffdd88',2)).rotation.y=Math.PI
+ box(X,y+2.88,-54.94,26.6,5.86,.22,ebony)
+ box(X,y-.1,-41.5,26.6,.2,27,oak)
+ box(X,y+5.91,-41.5,26.6,.2,27,0x432224)
+ panel(X,y+.008,-41.5,26.5,26.86,carpet,-Math.PI/2)
+ const aisle=panel(X,y+.019,-26.39,2.91,19.53,stoneFloor,-Math.PI/2)
+ aisle.material=new T.MeshPhongMaterial({map:stoneFloor,specular:0xcba88b,shininess:49,emissive:0x614637,emissiveMap:stoneFloor})
+ for(const s of [-1,1])box(X+s*1.44,y+.022,-26.42,.04,.01,19.46,gold,true)
+ for(let i=0;i<15;i++)box(X,y+.021,-17.32-i*1.28,2.83,.006,.012,0xab8c72)
+ for(let i=-3;i<=3;i++){
+  const x=X+i*4.1,d=41.5+i*4.1
+  box(x,y+5.68,-41.5,.24,.24,26.6,oak)
+  box(x+.13,y+5.74,-41.5,.033,.028,26.6,0xffcd83,true)
+  box(X,y+5.66,-d,26.4,.23,.23,oak)
+  box(X,y+5.74,-d-.13,26.4,.025,.035,0xffcd83,true)
+ }
+ for(const s of [-1,1])for(const d of [29.6,35.2,42.1,48.6,53.7]){
+  const x=X+9.48*s
+  columnsN.push({x,d})
+  part(group,rail,walnut,x,y+2.84,-d).scale.set(.82,5.66,.82)
+  for(const h of [.19,.37,4.95,5.15,5.4])disc(x,h,d,h>5?.6:.48,.11,gold)
+  box(x-s*.43,y+2.26,-d,.14,.72,.25,0xffca78,true)
+ }
+ // Polished island, backlit fluted glass and staggered brass/crystal crown.
+ const band=(r,h,t,m)=>part(group,new T.CylinderGeometry(r,r,t,96,1,true),m,X,y+h,-D)
+ disc(X,.64,D,2.89,1.28,oak)
+ disc(X,1.3,D,2.92,.07,gold);disc(X,1.36,D,2.91,.07,0x502a49)
+ band(4.01,.54,.97,new T.MeshBasicMaterial({map:amber}))
+ const counter=part(group,new T.RingGeometry(3.64,4.13,96),new T.MeshPhongMaterial({map:stoneFloor,color:0x3a2024,specular:0xffc49a,shininess:39,side:T.DoubleSide}),X,y+1.11,-D)
+ counter.rotation.x=-Math.PI/2
+ band(4.13,1.07,.083,walnut)
+ for(const h of [.09,.19,.98,1.035])trim(4.017,h,0xffca64)
+ trim(2.93,1.35,0xffba7e)
+ for(let i=0;i<88;i++){
+  const {x,d}=orbit(i*Math.PI/44,2.99)
+  const c=[0x347954,0xc36712,0x85211b,0xf4d095][i%4]
+  disc(x,1.075,d,.049,.225,c);disc(x,1.225,d,.023,.105,c);disc(x,1.074,d,.051,.084,0xffe6b1)
+ }
+ for(const [r,h] of [[4.41,4.81],[3.55,4.49],[2.68,4.21],[1.69,3.99]]){
+  band(r,h,.22,walnut)
+  for(const dh of [-.117,.117])trim(r,h+dh,0xffce76,.033)
+  for(let i=0;i<Math.ceil(r*53);i++){
+   const p=orbit(i*Math.PI*2/Math.ceil(r*53),r-.07)
+   const len=.22+.24*(.5+.5*Math.sin(i*2.37))
+   box(p.x,y+h-.12-len/2,-p.d,.043,len,.043,[0xffca88,0xfff7e8,0xad693b,0xffe1b3][i%4],true)
+  }
+ }
+ band(4.39,5.29,.74,new T.MeshBasicMaterial({map:mark,side:T.DoubleSide})).material.map.repeat.set(5,1)
+ mark.wrapS=T.RepeatWrapping
+ // Cylinder UV seam faces the entrance. Centre a wordmark over the aisle.
+ mark.offset.x=.5;trim(4.4,5.66,0xffdc92)
+ for(let i=0;i<24;i++){
+  const {x,d}=orbit(i*Math.PI/12,4.49)
+  disc(x,4.56,d,.115,.24,ebony)
+  box(x,y+4.436,-d,.135,.018,.135,[0xff88bd,0x9086fd,0xffda92][i%3],true)
+ }
+ function chair(x,d,yaw,h=.76){
+  novaChairs.push({x,d})
+  disc(x,.055,d,.285,.095,gold);disc(x,h*.5,d,.052,h,gold)
+  disc(x,h-.093,d,.305,.065,gold)
+  disc(x,h-.025,d,.313,.12,0x901d39)
+  const back=part(group,rounded,hideMaterial.clone(),x-.273*Math.sin(yaw),y+h+.247,-d-.273*Math.cos(yaw))
+  back.material.color.set(0x78112d);back.scale.set(.56,.48,.105);back.rotation.y=yaw
+ }
+ for(let i=0;i<28;i++){
+  if(i===0||i===1||i===27||i%7===0)continue
+  const a=i*Math.PI/14,{x,d}=orbit(a,4.79)
+  chair(x,d,a+Math.PI)
+  if(i%3!==0)novaGuests.push({x,d,yaw:a+Math.PI,kind:'seated'})
+  else seats.push({sofa:false,x:5+d,z:venues[7].z+x,top:y+.795,yaw:a+Math.PI,angle:0,range:1.12,nova:true})
+ }
+ // Every side and rear cabinet is a working slot terminal.
+ function machine(x,d,yaw,k){
+  const u=Math.sin(yaw),v=Math.cos(yaw)
+  cabinets.push({x,d,i:2,name:'Slots'})
+  const w=(a,h,b,width,height,depth,col,lit=false)=>{
+   box(x+u*b+v*a,y+h,-d+v*b-u*a,Math.abs(v)<.1?depth:width,height,Math.abs(v)<.1?width:depth,col,lit)
+  }
+  w(0,1.24,0,1.01,2.48,.69,ebony)
+  w(0,.88,.39,1,.17,.39,0x512939)
+  w(0,.98,.51,.94,.025,.117,gold,true)
+  for(let j=0;j<5;j++)w((j-2)*.152,1.005,.49,.094,.025,.092,[0xdd1747,0x254afb,0xffcd42][j%3],true)
+  for(const a of [-.47,.47])w(a,1.74,.35,.027,1.51,.032,[0x549bff,0xff2064,0xbf6aff][k%3],true)
+  w(0,2.49,0,1.02,.055,.69,gold)
+  w(0,2.57,0,.19,.12,.12,0xff882e,true)
+  panel(x+u*.352,y+1.735,-d+v*.352,.897,1.49,screens[k%3]).rotation.y=yaw
+  const sx=x+u*1.02,sd=d-v*1.02
+  chair(sx,sd,yaw+Math.PI,.65)
+  if(k%3===1)novaGuests.push({x:sx,d:sd,yaw:yaw+Math.PI,kind:'seated'})
+ }
+ for(const s of [-1,1])for(let i=0;i<19;i++)machine(X+s*12.55,30+i*1.24,-s*Math.PI/2,i+(s+1))
+ for(let i=0;i<18;i++)machine(X+(i-8.5)*1.19,54.26,0,i)
+ const felt=paint(768,768,c=>{
+  c.fillStyle='#075344';c.fillRect(0,0,768,768)
+  c.strokeStyle='#eec77b';c.lineWidth=4;c.beginPath();c.arc(384,384,346,0,7);c.stroke()
+  c.fillStyle='#ffd88b';c.textAlign='center';c.font='bold 59px serif';c.fillText('N O V A',384,350)
+  for(let i=-2;i<=2;i++)c.strokeRect(346+118*i,456-15*i*i,77,117)
+ })
+ const wheel=paint(512,512,c=>{
+  for(let i=0;i<37;i++){
+   const a=i*2*Math.PI/37
+   c.save();c.translate(256,256);c.rotate(a);c.fillStyle=i===0?'#006944':i%2?'#b70e26':'#141019'
+   c.fillRect(-19,-255,38,120);c.fillStyle='white';c.font='bold 23px serif';c.textAlign='center';c.fillText(String(i),0,-211);c.restore()
+  }
+ })
+ for(const {x,d,name,i} of pits){
+  disc(x,.1,d,.77,.17,oak);disc(x,.46,d,.42,.78,gold)
+  disc(x,.87,d,1.21,.21,oak);disc(x,.98,d,1.205,.034,gold)
+  const surface=part(group,new T.CircleGeometry(1.17,48),new T.MeshBasicMaterial({map:felt}),x,y+1.002,-d)
+  surface.rotation.x=-Math.PI/2
+  const rim=part(group,new T.TorusGeometry(1.19,.07,8,48),hideMaterial.clone(),x,y+.99,-d)
+  rim.material.color.set(0x442027);rim.rotation.x=Math.PI/2
+  for(let j=0;j<15;j++){
+   const a=j*.138-1,xx=x+.94*Math.sin(a),dd=d+.94*Math.cos(a)
+   const h=.04+j%5*.027
+   disc(xx,1.006+h/2,dd,.051,h,[0xed2343,0x193266,0xffe9cc,0x31a262][j%4]);disc(xx,1.01+h,dd,.031,.007,0xffdd97)
   }
   if(i===0||i===7){
-   disc(x,1.15,d,.64,.09,gold)
-   for(let k=0;k<24;k++)disc(x+.5*Math.sin(k*Math.PI/12),1.21,d+.5*Math.cos(k*Math.PI/12),.071,.04,k%2?0xef1638:0x111111)
-   disc(x,1.26,d,.1,.21,gold)
+   disc(x,1.08,d,.626,.14,oak);disc(x,1.16,d,.607,.025,gold)
+   const top=part(group,new T.CircleGeometry(.58,60),new T.MeshBasicMaterial({map:wheel}),x,y+1.18,-d)
+   top.rotation.x=-Math.PI/2
+   disc(x,1.185,d,.32,.035,oak);disc(x,1.31,d,.054,.29,gold);disc(x,1.44,d,.16,.031,gold)
   }else if(i===2){
-   box(x, y+1.49,-d,.48,.77,1.26,oak)
-   panel(x-.25,y+1.51,-d,1.2,.49,mark('7   7   7','JACKPOT')).rotation.y=-Math.PI/2
+   box(x,y+1.45,-d,.42,.88,1.04,ebony)
+   for(let k=-1;k<=1;k++)panel(x+.217,y+1.46,-d+k*.318,.308,.84,screens[k+1]).rotation.y=Math.PI/2
   }else for(let k=0;k<4;k++){
-   box(x-.315+k*.21,y+1.12,-d,.18,.012,.29,0xfff3e3)
-   disc(x-.315+k*.21,1.132,d,.04,.01,k%2?0x111111:0xcd1234)
+   box(x-.315+k*.21,y+1.01,-d,.18,.012,.29,0xfff3e3)
+   disc(x-.315+k*.21,1.02,d,.039,.008,k%2?0x151515:0xcd1234)
+  }
+  const plaque=paint(512,112,c=>{
+   c.fillStyle='#27151a';c.fillRect(0,0,512,112);c.strokeStyle='#ffc968';c.strokeRect(4,4,504,104)
+   c.fillStyle='#ffe09a';c.textAlign='center';c.font='bold 54px serif';c.fillText(name.toUpperCase(),256,76,478)
+  })
+  panel(x,y+1.2,-d+.78,.91,.201,plaque)
+  novaGuests.push({x,d:d+1.56,yaw:0,kind:'dealer'})
+  for(const a of [-1.62,1.62,-.78,.78]){
+   const sx=x+1.68*Math.sin(a),sd=d-1.68*Math.cos(a)
+   chair(sx,sd,a+Math.PI,.57)
+   if(a!==.78)novaGuests.push({x:sx,d:sd,yaw:a+Math.PI,kind:'player'})
   }
  }
+ for(let i=0;i<6;i++){
+  const a=(i+.5)*Math.PI/3
+  novaGuests.push({...orbit(a,3.37),yaw:a,kind:'staff'})
+ }
+ for(let i=0;i<18;i++){
+  const a=i*2.4
+  const p=orbit(a,6.3+i%4*.67)
+  if(Math.abs(p.x-X)>1.5&&casinoRoute(p.x,p.d)&&!pits.some(t=>Math.hypot(t.x-p.x,t.d-p.d)<2.38))
+   novaGuests.push({...p,yaw:a+1.1,kind:'guest'})
+ }
  finish()
+ // Only include the stage, lights and bar in the aisle's reflection pass.
+ if(!compact){
+  group.traverse(m=>{if(m.isMesh)m.layers.enable(2)})
+  const mirror=new Reflector(new T.PlaneGeometry(2.8,18.7),{textureWidth:512,textureHeight:320,color:0x999999,multisample:0})
+  if(!hdr)mirror.getRenderTarget().texture.type=T.UnsignedByteType
+  mirror.camera.layers.set(2);mirror.rotation.x=-Math.PI/2
+  mirror.position.set(X,y+.027,-26.78)
+  Object.assign(mirror.material,{transparent:true,opacity:.24,depthWrite:false})
+  mirror.material.fragmentShader=mirror.material.fragmentShader.replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );','gl_FragColor = vec4( blendOverlay( base.rgb, color ), 0.23 );')
+  group.add(mirror)
+ }
 }
 const loungeTables=[[1.66,19],[2.18,21.35],[1.52,23.3]]
 function velvetRoute(x,d){
@@ -1269,8 +1396,8 @@ function stockBar(venue,i){
  }
  if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,venue.underground?-3.4+n*.32:(n-7)*.43,1.43,6.78)
  if(venue.casino)for(let i=0;i<32;i++){
-  const {x,d}=orbit(i*Math.PI/16,3.79)
-  serve(i%14,x,basementY+1.174,d)
+  const {x,d}=orbit(i*Math.PI/16,3.975)
+  serve(i%14,x,basementY+1.11,d)
  }
  if(venue.velvet)for(const [x,d] of loungeTables)serve(12,x,basementY+1.12,d)
  if(venue.velvet)for(let j=0;j<10;j++)serve(j,-2.72,basementY+1.17,18.77+j*.47)
@@ -1546,7 +1673,7 @@ function nearestSeat(){
   const dist=dx*dx+dz*dz
   if(dist>seat.range*seat.range||dist>=score)continue
   if(seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
-  if(!seat.sofa&&dx*Math.sin(seat.yaw)<0)continue
+  if(!seat.nova&&!seat.sofa&&dx*Math.sin(seat.yaw)<0)continue
   score=dist;best=seat
  }
  return best
@@ -1875,6 +2002,10 @@ function updatePlayer(dt,dx,dz){
  // Pull in before the camera crosses a wall, counter, floor or ceiling.
  for(let d=.12;d<=3.12;d+=.1){
   const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
+  if(seated?.nova){
+   if(Math.hypot(x-45,z-venues[7].z-novaX)<4.25||y>basementY+5.5){limit=Math.max(0,d-.12);break}
+   continue
+  }
   if(seated&&seated.top<0){
    if(Math.abs(z-venueAt(seated.x,seated.z).z)>3.45||x<22||x>32.4||y>basementY+3.8){limit=Math.max(0,d-.12);break}
    continue
@@ -1885,7 +2016,7 @@ function updatePlayer(dt,dx,dz){
   }
   if(x>13.55&&venueAt(x,z)?.underground){
    const depth=x-5
-   const ceiling=depth<17?clubHeight(depth)+2.77:basementY+3.87
+   const ceiling=venueAt(x,z)?.casino&&depth>28.5?basementY+5.58:depth<17?clubHeight(depth)+2.77:basementY+3.87
    if(!clearScenery(x,z)||y<(venueAt(x,z)?.casino&&depth>=17?basementY:clubHeight(depth))+.16||y>ceiling){limit=Math.max(0,d-.17);break}
    continue
   }
@@ -1959,6 +2090,15 @@ window.onblur=()=>{
  release()
  if(document.pointerLockElement===canvas)document.exitPointerLock()
 }
+const reelBox=document.querySelector('#novaReels')
+const reelFaces=[0,1,2].map(i=>document.querySelector('#reel'+i))
+function revealSlots(values){
+ reelFaces.forEach((el,i)=>{
+  el.textContent='♦♣♥♠7'[values[i]]
+  el.style.color=['#a30d26','#1d3155','#b51d35','#132544','#ae5511'][values[i]]
+  el.animate?.([{transform:'translateY(-12%)',filter:'blur(7px)'},{transform:'translateY(5%)',offset:.8},{transform:'none',filter:'none'}],240+125*i)
+ })
+}
 const pitButton=document.querySelector('#pitPlay'),casinoUI=document.querySelector('#casinoUI')
 const result=document.querySelector('#pitResult'),balance=document.querySelector('#balance')
 const betA=document.querySelector('#betA'),betB=document.querySelector('#betB')
@@ -2008,6 +2148,7 @@ function deal(b){
   pay(hand.map(card).join(' ')+' ('+a+') vs '+dealer.map(card).join(' ')+' ('+d+')',a>21?-10:d>21?10:10*Math.sign(a-d))
  }else if(game===2){
   const reels=[dice(5),dice(5),dice(5)]
+  revealSlots(reels)
   pay(reels.map(i=>'♦♣♥♠7'[i]).join('   '),[0,70,5,-10][new Set(reels).size])
  }else if(game===3){
   const value=()=>{const n=rank(draw());return n<10?n:0}
@@ -2037,14 +2178,17 @@ function deal(b){
 }
 function nearbyPit(){
  if(playerEye.x<22.2||seated||jumpHeight)return
- return pits.find(t=>Math.hypot(playerEye.x-5-t.d,playerEye.z-venues[7].z-t.x)<2.43)
+ const close=t=>Math.hypot(playerEye.x-5-t.d,playerEye.z-venues[7].z-t.x)<2.45
+ return pits.find(close)||cabinets.find(close)
 }
 function openPit(){
  const table=nearbyPit()
  if(!table||game>=0)return
  release()
  if(document.pointerLockElement===canvas)document.exitPointerLock()
- game=table.i;casinoUI.hidden=false;pitButton.hidden=true
+ game=table.i;reelBox.hidden=game!==2
+ if(game===2)revealSlots([4,4,4])
+ casinoUI.hidden=false;pitButton.hidden=true
  document.querySelector('#pitName').textContent=table.name
  result.textContent=['Pick a colour • zero loses','Reach 21 without going over','Pair +5 • triple +70','Closest to nine wins','Ace low • ties push','Pair or better wins','Seven +50 • Other +2','Spin for up to 50 chips'][game]
  deck=Array.from({length:52},(_,i)=>i);nextBet()
@@ -2124,7 +2268,7 @@ const venueLabel=document.createElement('div')
 venueLabel.style.cssText='position:fixed;left:5%;top:calc(6% + 51px);font:600 12px system-ui;color:white;text-shadow:0 1px 4px black;pointer-events:none'
 document.body.append(venueLabel)
 function venueAt(x,z){
- if(x>=22.15&&z< -16.01&&z> -36)return venues[7]
+ if((x>=33.1&&z< -3.7&&z> -31.3)||(x>=22.15&&z< -16.01&&z> -24))return venues[7]
  if(Math.abs(x)<4.3)return null
  const row=Math.floor((8-z)/8)
  return venues[row*2+(x>0?1:0)]
@@ -2977,14 +3121,30 @@ function populateB1(room){
    mat.onBeforeCompile=m.material.onBeforeCompile
    mat.customProgramCacheKey=m.material.customProgramCacheKey
    if(!/body|eye|kai|lin|hair/i.test(m.name))mat.color.multiply(new T.Color(palette[variant%6]))
-   if(kind==='dj'){
+   if(room.casino&&index>=4){
+    const staff=kind==='staff'||kind==='dealer',show=kind==='dancer'
+    const shader=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+    const tint=['.022,.04,.095','.123,.014,.033','.018,.014,.017','.7,.59,.41','.06,.23,.23','.23,.11,.32'][variant%6]
+    mat.customProgramCacheKey=()=>key+'-nova-'+(staff?'vest':show?'ruby':tint)
+    mat.onBeforeCompile=function(program,renderer){
+     shader.call(this,program,renderer)
+     const dye=staff?'(high>waist && (across>.205 || (high>1.25 && across<(high-1.25)*.31)) ? vec3(.91,.82,.7) : vec3(.017,.011,.02))':
+      show?'vec3(.58,.008,.035)*(0.78+1.7*pow(abs(sin(278.*vGarment.x)*cos(311.*vGarment.y)),9.))':
+      'high>waist?vec3('+tint+'):vec3(.025,.021,.034)'
+     program.fragmentShader=program.fragmentShader.replace('high>waist?topDye:shortsDye',dye)
+      .replace('h>1.056?jacket:suit',show?'vec3(.65,.006,.038)*(0.88+2.1*pow(abs(sin(220.*vTailor.x)*cos(310.*vTailor.y)),8.))':'h>1.056?jacket:suit')
+      .replace('float hem=0.635;', 'float hem=0.105;')
+    }
+    if(show&&/hair/i.test(m.name))mat.color.set([0x3c1812,0x281424,0x211821,0xa66c48,0x461f19][variant-1])
+    if(show){mat.roughness=.32;mat.metalness=.13}
+   }else if(kind==='dj'){
     const shader=mat.onBeforeCompile,key=mat.customProgramCacheKey()
     mat.customProgramCacheKey=()=>key+'-b1-shirt'
     mat.onBeforeCompile=function(program,renderer){
      shader.call(this,program,renderer)
      program.fragmentShader=program.fragmentShader.replace('vec3(0.012,0.044,0.14)','vec3(.012,.009,.016)')
     }
-   }else if(kind==='dancer'&&mat.emissive&&mat.map){
+   }else if(!room.casino&&kind==='dancer'&&mat.emissive&&mat.map){
     mat.emissiveMap=mat.map
     mat.emissive.set(0xa31038)
    }
@@ -3007,11 +3167,26 @@ function populateB1(room){
  }
  if(room.casino){
   for(let i=0;i<5;i++){
-   const a=i*Math.PI*.4,p=orbit(a,1.55)
-   add([5,6,3,5,6][i],p.x,p.d,'dancer',i+1)
+   const x=novaX+(i-2)*1.048,d=novaD-.77+.27*Math.abs(i-2)
+   add(i%2?6:5,x,d,'dancer',i+1)
    const member=troupe[i]
-   member.yaw=a;member.n.resident.position.y=basementY+.71
+   member.yaw=(i-2)*.19
+   member.n.resident.position.y=basementY+1.41
+   member.n.resident.scale.setScalar(1+.025*Math.sin(i*7))
+   member.n.resident.traverse(o=>{if(o.isSkinnedMesh)o.layers.enable(2)})
   }
+  novaGuests.forEach(({x,d,kind,yaw},i)=>{
+   if(compact&&kind==='seated'&&i%3===0)return
+   const role=kind==='dealer'||kind==='staff'
+   add(role?4:[4,5,6,4,4,5,6][i%7],x,d,kind,7+i)
+   const m=troupe[troupe.length-1]
+   m.yaw=yaw
+   if(kind==='seated'||kind==='player'){
+    m.n.resident.position.y=basementY+(kind==='player'?.615:Math.hypot(x-novaX,d-novaD)<5?.81:.705)-m.n.limbs[0].hip.position.y*m.n.resident.scale.y+.09
+    m.n.sitPose()
+    if(m.n.footShadow)m.n.footShadow.visible=false
+   }
+  })
   room.troupe=troupe
   return
  }
@@ -3041,16 +3216,41 @@ function animateB1(room,time,p){
   const actor=n.resident
   actor.visible=live
   if(!live)continue
+  if(room.casino&&kind!=='dancer'){
+   const dx=5+d-p.x,dz=room.z+x-p.z
+   if(!boothCam&&dx*Math.sin(camera.rotation.y)+dz*Math.cos(camera.rotation.y)>3.6){
+    actor.visible=false;continue
+   }
+  }
   const dj=kind==='dj',t=beat+phase
   const sway=Math.sin(t*.5+phase),bounce=.5+.5*Math.sin(t)
   const root=n.limbs[0].hip.parent
   const gap=Math.hypot(p.x-5-d,p.z-room.z-x)
   for(const piece of actor.children)if(piece.isSkinnedMesh)
    piece.geometry=!boothCam&&gap<1.65?piece.userData.detail:piece.userData.far
+  if(room.casino&&kind!=='dancer'){
+   actor.visible=gap>.45
+   if(!actor.visible)continue
+   const serving=kind==='staff'||kind==='dealer'
+   actor.rotation.y=yaw+.058*sway
+   n.idleNPC(time+phase)
+   root.rotation.z=.018*sway
+   for(let i=0;i<2;i++){
+    const {arm,elbow}=n.limbs[i]
+    arm.rotation.z=rest[i]+(2*i-1)*.09
+    arm.rotation.x=serving?-.48+.33*Math.sin(time*1.6+phase+i):-.22+.08*sway
+    elbow.rotation.x=serving?-.78+.24*sway:-.74+.24*Math.cos(time+phase+i)
+   }
+   continue
+  }
   const shift=dj||boothCam?0:Math.sign(room.z+x-p.z)*.43*(1-T.MathUtils.smoothstep(gap,.18,.7))
   actor.position.x=x+shift
   if(!boothCam&&!dj&&Math.hypot(p.x-5-d,p.z-room.z-actor.position.x)<.36){actor.visible=false;continue}
   actor.rotation.y=yaw+.17*sway
+  if(room.casino){
+   const turn=T.MathUtils.smoothstep((time+variant*.56)%8,6.4,7.95)
+   actor.rotation.y+=2*Math.PI*turn+.15*Math.sin(time*2.4)
+  }
   root.position.set(.033*sway,-(dj?.016:.044)*bounce,0)
   root.rotation.z=.042*sway
   n.idleNPC(time+phase)
@@ -3080,11 +3280,22 @@ function toggleBooth(){
 djView.onclick=toggleBooth
 function updateBooth(moving){
  const room=venues[3]
- djView.hidden=playerEye.x<22.1||venueAt(playerEye.x,playerEye.z)!==room
+ const current=venueAt(playerEye.x,playerEye.z)
+ const panorama=current?.casino&&playerEye.x>32&&!seated&&pitButton.hidden&&(tray.hidden||!!held)
+ djView.hidden=!panorama&&(playerEye.x<22.1||current!==room)
  if(boothCam&&(moving||djView.hidden||jumpHeight))toggleBooth()
+ const caption=panorama?(boothCam?'Exit casino view':'Casino view'):(boothCam?'Exit DJ view':'DJ view')
+ if(djView.textContent!==caption)djView.textContent=caption
  if(!boothCam)return
  player.resident.visible=false
  carry.visible=false
+ if(panorama){
+  camera.fov=Math.max(55,2*Math.atan(.86/camera.aspect)*180/Math.PI)
+  camera.updateProjectionMatrix()
+  camera.position.set(34.15,basementY+2.48,current.z+novaX)
+  camera.rotation.set(.012,-Math.PI/2,0,'YXZ')
+  return
+ }
  const fov=Math.max(52,2*Math.atan(.73/camera.aspect)*180/Math.PI)
  if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
  camera.position.set(32.77,basementY+2.55,room.z)
@@ -3402,15 +3613,15 @@ function movePlayer(dt){
   activeLight.intensity=stage?20:8
   downlight.intensity=stage?65+9*Math.sin(elapsed*13.4):0
   if(stage&&room.casino){
-   activeLight.color.set(0xffe0b2);activeLight.intensity=10
+   activeLight.color.set(0xffe0b2);activeLight.intensity=5
    signs.forEach((light,j)=>{
-    const a=j*Math.PI/2+elapsed*.34
-    light.position.set(33+2.22*Math.cos(a),basementY+3.16,room.z-6+2.22*Math.sin(a))
-    light.color.set([0xff307d,0x666eff,0xffba51,0xff3062][j]);light.intensity=17
+    const a=j*Math.PI/2+elapsed*.19
+    light.position.set(45+2.6*Math.cos(a),basementY+3.96,room.z+novaX+2.6*Math.sin(a))
+    light.color.set([0xff88aa,0xaca3ff,0xffcb92,0xffdea9][j]);light.intensity=17
    })
-   downlight.position.set(33,.31,room.z-6)
-   downlight.target.position.set(33+Math.sin(elapsed),basementY,room.z-6+Math.cos(elapsed))
-   downlight.color.set(0xffebcf);downlight.intensity=34
+   downlight.position.set(42.2,1.11,room.z+novaX)
+   downlight.target.position.set(45,basementY+1.35,room.z+novaX+.6*Math.cos(elapsed))
+   downlight.color.set(0xffebcf);downlight.intensity=27
    downlight.shadow.needsUpdate=!compact
   }else if(stage&&room.velvet){
    activeLight.color.set(0xffdeb5);activeLight.intensity=6
@@ -3463,7 +3674,7 @@ readyNPC.then(async()=>{
 function frame(){
  const dt=Math.min(clock.getDelta(),.06)
  if(match){renderTable(dt);return}
- if(game>=0){renderer.render(scene,camera);return}
+ if(game>=0){elapsed+=dt;animateB1(venues[7],elapsed,playerEye);renderer.render(scene,camera);return}
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
  const oldX=playerEye.x,oldZ=playerEye.z
