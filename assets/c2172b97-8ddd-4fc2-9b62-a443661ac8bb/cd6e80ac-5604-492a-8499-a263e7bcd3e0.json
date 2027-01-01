@@ -1,0 +1,38 @@
+{
+  "id": 5,
+  "title": "NPC 05 \u2022 KAI",
+  "spawn": [
+    -2.72,
+    0.009,
+    -4.9,
+    0.39
+  ],
+  "goal": [
+    -1.5,
+    5.4
+  ],
+  "pause": 1.2,
+  "parts": {
+    "brown": [
+      [
+        "assets/c2172b97-8ddd-4fc2-9b62-a443661ac8bb/f830472c-4e26-468e-a603-2cf0e4d936b3.bin",
+        16026,
+        "e44a7ca08c51"
+      ]
+    ],
+    "kai": [
+      [
+        "assets/c2172b97-8ddd-4fc2-9b62-a443661ac8bb/96fc4891-62b9-4692-915a-5b0c316c4a89.bin",
+        579454,
+        "432ee220992e"
+      ]
+    ],
+    "parted": [
+      [
+        "assets/c2172b97-8ddd-4fc2-9b62-a443661ac8bb/7e0dd6dd-cdef-4ce0-8dc8-e9e6487133fd.bin",
+        132658,
+        "299a9574b54f"
+      ]
+    ]
+  }
+}

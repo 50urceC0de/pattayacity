@@ -5,8 +5,12 @@ export default {
   plugins: [{
     name: 'street-source',
     generateBundle(){
-      for(const fileName of ['npc1-0.dat','npc1-1.dat',...readdirSync('.').filter(f=>/^npc[356]-\w+\.dat$/.test(f))]){
-        this.emitFile({type:'asset',fileName,source:readFileSync(fileName)})
+      for(const folder of readdirSync('assets')){
+        for(const file of readdirSync('assets/'+folder)){
+          if(!file.endsWith('.bin'))continue
+          const fileName='assets/'+folder+'/'+file
+          this.emitFile({type:'asset',fileName,source:readFileSync(fileName)})
+        }
       }
     },
     transformIndexHtml: {

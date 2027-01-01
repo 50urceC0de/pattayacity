@@ -1,0 +1,38 @@
+{
+  "id": 6,
+  "title": "NPC 06 \u2022 LIN",
+  "spawn": [
+    1.33,
+    0.009,
+    -6.3,
+    -0.28
+  ],
+  "goal": [
+    2.7,
+    3.7
+  ],
+  "pause": 2.8,
+  "parts": {
+    "hazel": [
+      [
+        "assets/0fc81dab-5566-4806-b80c-e17dffce5de9/91ffabd9-1aa9-4ccb-859a-1c508ccb33f6.bin",
+        16074,
+        "b5d87ebeebb3"
+      ]
+    ],
+    "lin": [
+      [
+        "assets/0fc81dab-5566-4806-b80c-e17dffce5de9/1d269b10-7418-49bc-8203-d0ee0e036048.bin",
+        540498,
+        "2947408ff006"
+      ]
+    ],
+    "longhair": [
+      [
+        "assets/0fc81dab-5566-4806-b80c-e17dffce5de9/33ae3627-b87d-4615-a446-1532bd798fda.bin",
+        189230,
+        "911397d06243"
+      ]
+    ]
+  }
+}

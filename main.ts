@@ -1,3 +1,9 @@
+import profile1 from './assets/4934f259-1f33-4d00-a5de-085b8846ae22/c655aecc-97fe-4967-b47f-98493f149e62.json'
+import profile2 from './assets/ae0b718d-6053-4c1e-9bdb-692aa079d76f/3437a11c-a995-424a-8053-17315dbee924.json'
+import profile3 from './assets/e70f2552-cb03-4b9e-acf8-196086444034/bb48c54b-0471-4461-88f9-cddd39620f43.json'
+import profile4 from './assets/5c323dec-af3c-4aa9-92b3-5f5a17abb062/8283c704-9ac9-44b8-aa4b-bfb012bd2084.json'
+import profile5 from './assets/c2172b97-8ddd-4fc2-9b62-a443661ac8bb/cd6e80ac-5604-492a-8499-a263e7bcd3e0.json'
+import profile6 from './assets/0fc81dab-5566-4806-b80c-e17dffce5de9/7396759a-2bb8-40ce-aaea-147fe5c1ec12.json'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import * as T from 'three'
 import {gold,led,stone} from './details'
@@ -75,121 +81,19 @@ const ultra=!compact && renderer.capabilities?.maxTextureSize>=8192 && (navigato
 const quality=ultra?'8K':'4K'
 const streetPhotos=[]
 let playing=false
-const files={
- "npc1-0.dat": [
-  614181,
-  "b17fa11b4e8d"
- ],
- "npc1-1.dat": [
-  161241,
-  "d3a2684cb564"
- ],
- "npc3-body0.dat": [
-  850000,
-  "e7ff66c8f86d"
- ],
- "npc3-body1.dat": [
-  850000,
-  "2b7f8afd46bc"
- ],
- "npc3-body2.dat": [
-  426449,
-  "e3ac2a04bc3d"
- ],
- "npc3-eyes0.dat": [
-  55325,
-  "51597f467049"
- ],
- "npc3-hair0.dat": [
-  850000,
-  "12d30d3753ca"
- ],
- "npc3-hair1.dat": [
-  294173,
-  "87aaaed73431"
- ],
- "npc3-jean0.dat": [
-  850000,
-  "55b292789db9"
- ],
- "npc3-jean1.dat": [
-  575046,
-  "929261bcffc8"
- ],
- "npc3-normal0.dat": [
-  850000,
-  "b3878381ede5"
- ],
- "npc3-normal1.dat": [
-  366632,
-  "c6867eacf993"
- ],
- "npc3-rough0.dat": [
-  194252,
-  "bbaeb34e9841"
- ],
- "npc3-shirt0.dat": [
-  502118,
-  "1011c389370b"
- ],
- "npc3-skin0.dat": [
-  850000,
-  "1c699d010bd8"
- ],
- "npc3-skin1.dat": [
-  190544,
-  "a26519c09ef7"
- ],
- "npc3-ultra0.dat": [
-  850000,
-  "57651079a661"
- ],
- "npc3-ultra1.dat": [
-  850000,
-  "f935153251a0"
- ],
- "npc3-ultra2.dat": [
-  850000,
-  "1be9c236091e"
- ],
- "npc3-ultra3.dat": [
-  850000,
-  "6558587afdf9"
- ],
- "npc3-ultra4.dat": [
-  850000,
-  "dd7b307bf87d"
- ],
- "npc3-ultra5.dat": [
-  144592,
-  "8853f416ad3c"
- ],
- "npc5-brown0.dat": [
-  16026,
-  "e44a7ca08c51"
- ],
- "npc5-kai0.dat": [
-  579454,
-  "432ee220992e"
- ],
- "npc5-parted0.dat": [
-  132658,
-  "299a9574b54f"
- ],
- "npc6-hazel0.dat": [
-  16074,
-  "b5d87ebeebb3"
- ],
- "npc6-lin0.dat": [
-  540498,
-  "2947408ff006"
- ],
- "npc6-longhair0.dat": [
-  189230,
-  "911397d06243"
- ]
+const profiles=[profile1,profile2,profile3,profile4,profile5,profile6]
+const files={}
+function paths(id,part){
+ const owner=profiles[id-1].sharedWith||id
+ return profiles[owner-1].parts[part].map(entry=>entry[0])
 }
-const selected=Object.keys(files).filter(f=>!f.startsWith(ultra?'npc3-skin':'npc3-ultra'))
+for(const profile of profiles){
+ for(const [part,entries] of Object.entries(profile.parts)){
+  if(part===(ultra?'skin':'ultra'))continue
+  for(const [file,size,version] of entries)files[file]=[size,version]
+ }
+}
+const selected=Object.keys(files)
 const total=selected.reduce((s,k)=>s+files[k][0],0)
 let loaded=0,hits=0
 function progress(value,message){
@@ -200,13 +104,32 @@ function progress(value,message){
 const storage=(async()=>{
  try{return await caches.open('pattayacity-assets-v1')}catch{return null}
 })()
+// Match the previous cache by content version, even when a URL changes.
+const prior=storage.then(async cache=>{
+ const versions=new Map()
+ if(cache)try{
+  for(const request of await cache.keys()){
+   const url=new URL(request.url)
+   if(url.pathname.endsWith('.dat'))versions.set(url.searchParams.get('v'),request)
+  }
+ }catch{/* CacheStorage may be unavailable in private mode. */}
+ return versions
+})
 async function download(file){
  const [size,version]=files[file]
  const url='./'+file+'?v='+version
  const cache=await storage
  let response=await cache?.match(url).catch(()=>null)
+ const previous=(await prior).get(version)
+ if(!response&&previous)response=await cache.match(previous).catch(()=>null)
  let data=response && await response.text()
- if(data?.length===size)hits++
+ if(data?.length===size){
+  hits++
+  if(previous)try{
+   await cache.put(url,new Response(data))
+   await cache.delete(previous)
+  }catch{/* A failed migration leaves the old entry usable. */}
+ }
  else{
   response=await fetch(url,{cache:'no-cache'})
   if(!response.ok)throw Error(file+' '+response.status)
@@ -220,7 +143,7 @@ async function download(file){
 }
 const downloads=new Map(selected.map(file=>[file,download(file)]))
 async function chunks(name,id=3){
- const keys=selected.filter(f=>f.startsWith('npc'+id+'-'+name)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+ const keys=paths(id,name)
  return (await Promise.all(keys.map(k=>downloads.get(k)))).join('')
 }
 
@@ -889,7 +812,7 @@ function venueAt(x,z){
 }
 // NPC 01: two game-specific meshes baked from the posed FBX (body and hair).
 async function loadPart(part){
- const [packed,texture]=(await downloads.get('npc1-'+part+'.dat')).trim().split('.')
+ const [packed,texture]=(await downloads.get(paths(1,'base')[part])).trim().split('.')
  const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
  const data=new Uint8Array(await new Response(stream).arrayBuffer())
@@ -1189,8 +1112,8 @@ function maliParts(source){
 // Quaternius Universal Base Characters (CC0). Coordinates below are the
 // original FBX bind positions in metres, converted to Three's Y-up axes.
 const kit=[
- {id:5,title:'NPC 05 • KAI',parts:['kai','brown','parted'],hip:[.97,-.003],knee:[-.471,-.027],foot:[-.436,-.026],shoulder:[.184,1.425,-.055],elbow:[.282,-.013],neck:[1.6,-.017],spawn:[-2.72,-4.9,.39],goal:[-1.5,5.4],pause:1.2},
- {id:6,title:'NPC 06 • LIN',parts:['lin','hazel','longhair'],hip:[1.007,-.036],knee:[-.444,-.012],foot:[-.507,-.024],shoulder:[.131,1.4,-.082],elbow:[.244,-.017],neck:[1.534,-.064],spawn:[1.33,-6.3,-.28],goal:[2.7,3.7],pause:2.8}
+ {id:5,parts:['kai','brown','parted'],hip:[.97,-.003],knee:[-.471,-.027],foot:[-.436,-.026],shoulder:[.184,1.425,-.055],elbow:[.282,-.013],neck:[1.6,-.017]},
+ {id:6,parts:['lin','hazel','longhair'],hip:[1.007,-.036],knee:[-.444,-.012],foot:[-.507,-.024],shoulder:[.131,1.4,-.082],elbow:[.244,-.017],neck:[1.534,-.064]}
 ]
 function kitOutfit(mat,lin){
  mat.customProgramCacheKey=()=>lin?'lin-coral':'kai-navy'
@@ -1221,9 +1144,8 @@ function kitOutfit(mat,lin){
 
 function pedestrian(parts,second,third=false,mali=false,model=null){
 const resident=new T.Group()
-resident.name='NPC 01 • VOLT'
-resident.position.set(-1.18,.006,2.76)
-resident.rotation.y=.38
+const profile=profiles[(model?.id??(mali?4:third?3:second?2:1))-1]
+resident.name=profile.title
 resident.visible=false
 scene.add(resident)
 // Rebuild walking joints in the baked mesh's metre-scale coordinate system.
@@ -1295,7 +1217,7 @@ function rig(mesh){
  body.frustumCulled=false
  return body
 }
-const stroll={phase:0,speed:0,pause:2.6,goal:new T.Vector3(1.7,0,4.45),pace:1.04,blocked:0}
+const stroll={phase:0,speed:0,pause:profile.pause,goal:new T.Vector3(profile.goal[0],0,profile.goal[1]),pace:1.04,blocked:0}
 function destination(){
  const p=resident.position,g=stroll.goal
  do{
@@ -1389,25 +1311,8 @@ function roam(dt){
    limbs[i].arm.rotation.z=-side*.352
    limbs[i].elbow.rotation.z=-side*.15
   }
-  resident.name='NPC 03 • IRIS'
-  resident.position.set(-.35,.006,-1.4)
-  resident.rotation.y=.22
-  stroll.goal.set(-2.35,0,5.65)
-  stroll.pause=1.65
-  if(model){
-   resident.name=model.title
-   resident.position.set(model.spawn[0],.009,model.spawn[1])
-   resident.rotation.y=model.spawn[2]
-   stroll.goal.set(model.goal[0],0,model.goal[1])
-   stroll.pause=model.pause
-  }
   if(mali){
-   resident.name='NPC 04 • MALI'
-   resident.position.set(2.63,.006,-2.65)
-   resident.rotation.y=-.65
    resident.scale.set(.965,.943,.97)
-   stroll.goal.set(.78,0,4.85)
-   stroll.pause=3.25
    stroll.pace=.94
   }
  }else{
@@ -1416,6 +1321,8 @@ function roam(dt){
  resident.add(body)
  walker.add(parts[1])
  }
+ resident.position.set(...profile.spawn.slice(0,3))
+ resident.rotation.y=profile.spawn[3]
  resident.visible=true
  moon.shadow.needsUpdate=true
  const previous=origin
@@ -1424,7 +1331,7 @@ function roam(dt){
  origin=previous
 function idleNPC(time){
  if(third){
-  if(model)time+=model.pause*2
+  if(model)time+=profile.pause*2
   if(mali)time+=3.4
   neck.rotation.y=Math.sin(time*.67)*.16
   neck.rotation.x=Math.cos(time*1.52)*.024
@@ -1439,12 +1346,7 @@ function idleNPC(time){
 
  const head=new T.Group()
  if(second){
-  resident.name='NPC 02 • PALM'
-  resident.position.set(1.47,.006,2.16)
-  resident.rotation.y=-.32
   resident.scale.set(.98,.916,.97)
-  stroll.goal.set(2.7,0,-6.1)
-  stroll.pause=4.1
   walker.add(head)
   accessories(head,walker)
  }
