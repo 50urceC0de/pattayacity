@@ -1,3 +1,4 @@
+import profile8 from './assets/221a6340-3c7e-4574-ab7b-d44e61b8e09e/7c8db6b2-0f5d-4ebf-8a27-4dbff48ada9e.json'
 import profile7 from './assets/38969fab-b0fc-44ef-9d2c-bfb30700bcfa/beb98d83-068c-494e-91e1-e6ca126ff90a.json'
 import profile1 from './assets/4934f259-1f33-4d00-a5de-085b8846ae22/c655aecc-97fe-4967-b47f-98493f149e62.json'
 import profile2 from './assets/ae0b718d-6053-4c1e-9bdb-692aa079d76f/3437a11c-a995-424a-8053-17315dbee924.json'
@@ -82,7 +83,7 @@ const ultra=!compact && renderer.capabilities?.maxTextureSize>=8192 && (navigato
 const quality=ultra?'8K':'4K'
 const streetPhotos=[]
 let playing=false
-const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7]
+const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7,profile8]
 const files={}
 function paths(id,part){
  const owner=profiles[id-1].sharedWith||id
@@ -1223,6 +1224,85 @@ function arinParts(source){
  })
 }
 
+// Nara is a variant of Lin's CC0 Quaternius rig. Keep the source geometry
+// intact and share the decoded textures and their GPU allocations.
+function naraParts(source){
+ return source.map(original=>{
+  const g=original.geometry.clone(),mat=original.material.clone()
+  const p=g.attributes.position,smooth=T.MathUtils.smoothstep
+  for(let i=0;i<p.count;i++){
+   let x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+   const jaw=smooth(y,1.46,1.52)*(1-smooth(y,1.53,1.59))
+   x*=1+.09*jaw
+   z+=jaw*.006*smooth(z,-.04,.01)
+   if(original.name==='longhair'){
+    const crown=smooth(y,1.64,1.735)
+    x-=.022*crown
+    y+=.018*crown
+    const back=1-smooth(z,-.115,-.06)
+    y+=back*.055*(1-smooth(y,1.49,1.64))
+    z-=.018*back
+   }
+   if(original.name==='lin'){
+    const coat=smooth(y,.96,1.09)*(1-smooth(y,1.4,1.49))*(1-smooth(Math.abs(x),.13,.21))
+    x*=1+.105*coat
+    z+=.12*coat*(z+.065)
+    const leg=smooth(y,.085,.19)*(1-smooth(y,.68,.92))
+    x+=(x-Math.sign(x)*.082)*.24*leg
+    z+=(z+.05)*.25*leg
+    const shoe=1-smooth(y,.06,.13)
+    x+=(x-Math.sign(x)*.082)*.135*shoe
+    z+=.012*shoe*smooth(z,-.025,.05)
+   }
+   p.setXYZ(i,x,y,z)
+  }
+  g.computeVertexNormals()
+  if(original.name==='longhair')mat.color.set(0x251928)
+  if(original.name==='lin'){
+   mat.color.set(0xe4b89c)
+   mat.customProgramCacheKey=()=>'nara-teal-twill-v1'
+   mat.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 vTailor;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     vTailor=position;
+    `)
+    shader.fragmentShader='varying vec3 vTailor;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     float h=vTailor.y;
+     float ax=abs(vTailor.x);
+     float neckEdge=1.398+0.067*smoothstep(0.0,0.086,ax);
+     float fabric=1.0-smoothstep(-0.002,0.002,max(h-neckEdge,ax-0.54));
+     vec3 brass=vec3(0.94,0.5,0.12);
+     vec3 jacket=vec3(0.009,0.16,0.165);
+     float lapel=0.035+0.048*smoothstep(1.18,1.46,h);
+     if(vTailor.z> -0.052){
+      if(ax<lapel)jacket=vec3(0.85,0.72,0.53);
+      else if(ax<lapel+0.017)jacket=vec3(0.004,0.065,0.09);
+      if(abs(ax-lapel)<0.0025||length(vec2(vTailor.x+0.098,h-1.329))<0.012)jacket=brass;
+     }
+     if(abs(ax-0.521)<0.004)jacket=brass;
+     vec2 plaid=vTailor.xy*45.0;
+     vec2 lines=smoothstep(vec2(0.35),vec2(0.47),abs(fract(plaid)-0.5));
+     float fade=1.0-smoothstep(0.14,0.55,max(fwidth(plaid.x),fwidth(plaid.y)));
+     vec3 suit=vec3(0.21,0.23,0.29)*(1.0-0.24*fade*(lines.x+lines.y));
+     vec3 dye=h>1.056?jacket:suit;
+     if(abs(h-1.044)<0.014)dye=ax<0.022&&vTailor.z>0.0?brass:vec3(0.03,0.016,0.021);
+     if(h<0.14)dye=h<0.025?vec3(0.011):vec3(0.078,0.025,0.026);
+     diffuseColor.rgb=mix(diffuseColor.rgb,dye,fabric);
+    `).replace('#include <roughnessmap_fragment>',`
+     #include <roughnessmap_fragment>
+     roughnessFactor=mix(roughnessFactor,h<0.14?0.27:(h>1.056?0.48:0.79),fabric);
+    `)
+   }
+  }
+  const part=new T.SkinnedMesh(g,mat)
+  part.name='nara-'+original.name
+  part.receiveShadow=true
+  part.frustumCulled=false
+  return part
+ })
+}
+
 function pedestrian(parts,second,third=false,mali=false,model=null){
 const resident=new T.Group()
 const profile=profiles[(model?.id??(mali?4:third?3:second?2:1))-1]
@@ -1385,13 +1465,14 @@ function roam(dt){
   }
   for(const [i,side] of [-1,1].entries()){
    if(model){
-    limbs[i].arm.rotation.z=-side*(model.id===6?1.36:model.id===7?1.37:1.43)
+    limbs[i].arm.rotation.z=-side*(model.id===8?1.32:model.id===6?1.36:model.id===7?1.37:1.43)
     limbs[i].elbow.rotation.z=-side*.112
     continue
    }
    limbs[i].arm.rotation.z=-side*.352
    limbs[i].elbow.rotation.z=-side*.15
   }
+  if(model?.id===8)resident.scale.set(1.035,.987,1.06)
   if(model?.id===7)resident.scale.set(1.055,1.032,1.055)
   if(mali){
    resident.scale.set(.965,.943,.97)
@@ -1442,13 +1523,44 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
 
  const meshes=await Promise.all([loadCharacterPart('body'),loadCharacterPart('jean'),loadCharacterPart('shirt'),loadCharacterPart('eyes'),loadCharacterPart('hair')])
  pedestrians.push(pedestrian(meshes,false,true),pedestrian(maliParts(meshes),false,true,true))
- let arin
+ let arin,naraMeshes
  for(const model of kit){
   const parts=await Promise.all(model.parts.map(name=>loadCharacterPart(name,model.id)))
   if(model.id===5)arin=arinParts(parts)
+  if(model.id===6)naraMeshes=naraParts(parts)
   pedestrians.push(pedestrian(parts,false,true,false,model))
  }
  pedestrians.push(pedestrian(arin,false,true,false,{...kit[0],id:7}))
+ const nara=pedestrian(naraMeshes,false,true,false,{...kit[1],id:8})
+ pedestrians.push(nara)
+ const labelMap=paint(384,96,c=>{
+  c.fillStyle='#100e26';c.fillRect(0,0,384,96)
+  c.strokeStyle='#60ffe1';c.lineWidth=6;c.strokeRect(3,3,378,90)
+  c.font='bold 58px sans-serif';c.textAlign='center';c.fillStyle='#fff';c.fillText('NARA',192,69)
+ })
+ const badge=new T.Sprite(new T.SpriteMaterial({map:labelMap,depthWrite:false,toneMapped:false}))
+ badge.scale.set(.58,.145,1);badge.position.y=1.91;nara.resident.add(badge)
+ const find=document.querySelector('#findNara')
+ find.onclick=()=>{
+  release()
+  const p=nara.resident.position
+  for(let i=0;i<32;i++){
+   const angle=nara.resident.rotation.y+i*Math.PI/16
+   const x=p.x+Math.sin(angle)*2.65,z=p.z+Math.cos(angle)*2.65
+   if(Math.abs(x)>4.35||!clearAt(x,z))continue
+   const ray=new T.Line3(new T.Vector3(x,p.y,z),p.clone())
+   if(pedestrians.some(other=>other!==nara&&ray.closestPointToPoint(other.resident.position,true,new T.Vector3()).distanceTo(other.resident.position)<.43))continue
+   camera.position.set(x,1.61,z)
+   camera.lookAt(p.x,1,p.z)
+   nara.resident.rotation.y=angle
+   nara.stroll.pause=10
+   nara.stroll.speed=0
+   trackShadows(z)
+   return
+  }
+  camera.lookAt(p.x,1,p.z)
+ }
+ camera.lookAt(nara.resident.position.x,1,nara.resident.position.z)
  downloads.clear()
 })
 function updateCrowd(dt,time){
