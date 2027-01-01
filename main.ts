@@ -542,7 +542,7 @@ function fitRoom(i,k,color,logo,side,z){
   for(const end of [-1,1])place(hideMaterial,dir*3.2,level+.56,-depth+end*1.34,1,.49,.11,dye)
   box(dir*2.05,level+.39,-depth,.095,.78,.095,0xcda470)
   solid(dir*2.05,depth,.79,1.26);place(frameMaterial,dir*2.05,level+.8,-depth,.79,.075,1.26,0xffedda)
-  box(dir*2.05,level+.945,-depth,.13,.21,.13,0xffcf83,true)
+  addVotive(venue,dir*2.05,level+.8375,depth)
   box(dir*2.05,2.84,-depth,.026,.62,.026,0x524453)
   box(dir*2.05,2.52,-depth,.46,.09,.46,0xffd596,true)
  }
@@ -876,6 +876,69 @@ function stockBar(venue,i){
   serve(13,dir*2.05,y,depth+.36)
  }
  if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,(n-7)*.43,1.43,6.78)
+}
+// Shared geometry and one short-range light for the nearest booth.
+const votives=[]
+const candleLight=new T.PointLight(0xffa454,0,.82,2)
+scene.add(candleLight)
+const cupGlass=polished(0xffdfab,.19)
+cupGlass.reflectivity=.44
+const chimney=turnGlass([[.048,.009],[.053,.016],[.054,.028],[.057,.154],[.056,.157],[.053,.157],[.052,.154],[.049,.026],[.046,.014]])
+const brassFoot=turnGlass([[0,0],[.059,0],[.062,.004],[.062,.009],[.056,.012],[.055,.019],[.052,.019],[.05,.011],[0,.011]])
+const agedBrass=new T.MeshPhongMaterial({color:0xaf6725,specular:0xffdea0,shininess:72,envMap:barEnv,reflectivity:.32,combine:T.AddOperation})
+const waxShape=turnGlass([[0,0],[.038,0],[.039,.003],[.039,.075],[.037,.078],[.028,.077],[.016,.073],[0,.072]])
+const beeswax=new T.MeshPhongMaterial({color:0xffdfad,emissive:0x8a4516,shininess:17})
+const wickMat=new T.MeshBasicMaterial({color:0x281807})
+const fireShape=turnGlass([[0,0],[.006,.002],[.009,.009],[.008,.016],[.004,.026],[0,.043]],16)
+const fireMat=new T.MeshBasicMaterial({color:0xff982b,toneMapped:false,transparent:true,opacity:.8,depthWrite:false})
+const coreMat=new T.MeshBasicMaterial({color:0xfff5bc,toneMapped:false})
+const candleMap=paint(128,128,c=>{
+ const a=c.createRadialGradient(64,64,0,64,64,64)
+ a.addColorStop(0,'rgba(255,203,115,.85)')
+ a.addColorStop(.28,'rgba(255,135,39,.32)')
+ a.addColorStop(1,'rgba(255,92,8,0)')
+ c.fillStyle=a;c.fillRect(0,0,128,128)
+})
+const poolMat=new T.MeshBasicMaterial({map:candleMap,transparent:true,blending:T.AdditiveBlending,opacity:.48,depthWrite:false})
+const haloMat=new T.SpriteMaterial({map:candleMap,transparent:true,blending:T.AdditiveBlending,opacity:.54,depthWrite:false})
+function addVotive(venue,x,y,depth){
+ const holder=new T.Group()
+ holder.position.set(x,y,-depth)
+ venue.front.add(holder)
+ part(holder,brassFoot,agedBrass,0,0,0)
+ part(holder,waxShape,beeswax,0,.011,0)
+ part(holder,rail,wickMat,0,.09,0).scale.set(.003,.015,.003)
+ part(holder,chimney,cupGlass,0,0,0).renderOrder=4
+ const rim=part(holder,rimGeo,lipMat,0,.156,0)
+ rim.scale.setScalar(.055);rim.rotation.x=Math.PI/2;rim.renderOrder=5
+ const flame=part(holder,fireShape,fireMat,0,.094,0)
+ flame.renderOrder=2
+ part(flame,fireShape,coreMat,0,.001,0).scale.set(.58,.67,.58)
+ const halo=new T.Sprite(haloMat)
+ halo.position.y=.11;halo.renderOrder=3;holder.add(halo)
+ const spill=part(holder,cueDisc,poolMat,0,.001,0)
+ spill.rotation.x=-Math.PI/2
+ votives.push({holder,flame,halo,spill,x:venue.side*(5+depth),z:venue.z+venue.side*x,phase:votives.length*2.31})
+}
+function updateVotives(p,time){
+ let nearest=2.7
+ candleLight.intensity=0
+ for(const v of votives){
+  const d=Math.hypot(v.x-p.x,v.z-p.z)
+  v.holder.visible=d<12
+  if(!v.holder.visible)continue
+  const t=time+v.phase
+  const pulse=1+.071*Math.sin(t*12.7)+.046*Math.sin(t*19.1)+.038*Math.sin(t*5.3)
+  v.flame.scale.y=pulse
+  v.flame.rotation.z=.12*Math.sin(t*4.2)+.055*Math.sin(t*16)
+  v.halo.scale.setScalar(.18*pulse)
+  v.spill.scale.setScalar(.34*pulse)
+  if(d<nearest){
+   nearest=d
+   candleLight.position.set(v.x,v.holder.position.y+.117,v.z)
+   candleLight.intensity=.042*pulse*(1-T.MathUtils.smoothstep(d,1.35,2.7))
+  }
+ }
 }
 const woofer=paint(128,128,c=>{
  for(const [radius,tint] of [[63,'#857886'],[58,'#0d0c10'],[49,'#292838'],[26,'#151421'],[18,'#403549']]){
@@ -2418,6 +2481,7 @@ function movePlayer(dt){
  const title=inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
+ updateVotives(p,elapsed)
  activeLight.intensity=inside?Math.min(1,depth/3)*9:0
  if(inside){
   activeLight.position.set(room.side*9.3,2.8,room.z+(room.club?Math.cos(elapsed*.93)*.86:0))
