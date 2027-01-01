@@ -27,6 +27,14 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 #meter::-moz-progress-bar{background:#64fff5}
 .readout{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
 #retry{position:static;margin-top:16px}
+#actions{display:none}
+@media(pointer:coarse){
+ #actions{display:flex;position:fixed;bottom:8%;right:5%;align-items:end;gap:15px;z-index:3}
+ #actions button{position:static;width:68px;height:68px;padding:0;border-radius:50%;background:#141327c9;font:bold 13px system-ui}
+ #actions #jump{margin-bottom:25px;border-color:#83ffeb}
+ #actions button:active,#actions button.active{background:#245e64}
+ footer{display:none}
+}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
@@ -37,6 +45,7 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 
 <header><small>PATTAYA CITY</small>SOI 6</header><nav aria-label="Game controls">
 
+<button type="button" id="viewMode" title="Switch camera (V)">First person</button>
 <button type="button" id="fullscreen" aria-label="Enter fullscreen" aria-keyshortcuts="F" title="Fullscreen (F)">
 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
 </button>
@@ -92,6 +101,7 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
  sync()
 })()
 </script>
+<div id="actions"><button id="sprint">Run</button><button id="jump">Jump</button></div>
 <div id="pad"><i></i></div><footer>WASD to walk　 /　 Drag to look　 /　 Shift to run</footer>
 <script>
 window.addEventListener('error', function (event) {
@@ -110,5 +120,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=0a54ce9e"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=8fb21d25"></script></html>
 

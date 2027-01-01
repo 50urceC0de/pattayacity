@@ -717,12 +717,86 @@ const pad=document.querySelector('#pad') as HTMLElement
 const knob=document.querySelector('i')!
 const stick=new T.Vector2(),keys=new Set<string>()
 let look=-1,move=-1,lastX=0,lastY=0
+const playerEye=new T.Vector3()
+const viewButton=document.querySelector('#viewMode')
+const jumpButton=document.querySelector('#jump')
+const runButton=document.querySelector('#sprint')
+let player,firstPerson=false,jumpHeight=0,jumpSpeed=0,armLength=3.05,sprintTouch=-1
+function switchCamera(){
+ if(!playing)return
+ firstPerson=!firstPerson
+ viewButton.textContent=firstPerson?'Third person':'First person'
+ camera.rotation.x=T.MathUtils.clamp(camera.rotation.x,-1.1,firstPerson?1.3:.34)
+ updatePlayer(0,0,0)
+}
+function jump(){
+ if(playing&&jumpHeight===0&&jumpSpeed===0)jumpSpeed=4.85
+}
+viewButton.onclick=()=>{viewButton.blur();switchCamera()}
+jumpButton.onclick=()=>{jumpButton.blur();jump()}
+runButton.onpointerdown=e=>{
+ if(!playing)return
+ runButton.setPointerCapture(e.pointerId)
+ sprintTouch=e.pointerId
+ runButton.classList.add('active')
+}
+function stopSprint(){
+ sprintTouch=-1
+ runButton.classList.remove('active')
+}
+runButton.onlostpointercapture=runButton.onpointercancel=runButton.onpointerup=stopSprint
+const boom=new T.Vector3(),pivot=new T.Vector3()
+function updatePlayer(dt,dx,dz){
+ const {resident,walkPose,idleNPC,footShadow}=player
+ const distance=Math.hypot(dx,dz)
+ const speed=distance/Math.max(.001,dt)
+ if(distance>.00001){
+  const delta=Math.atan2(dx,dz)-resident.rotation.y
+  resident.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-18*dt))
+ }
+ if(jumpSpeed||jumpHeight){
+  jumpHeight+=dt*(jumpSpeed-7.5*dt)
+  jumpSpeed-=15*dt
+  if(jumpHeight<=0)jumpSpeed=jumpHeight=0
+ }
+ resident.position.set(playerEye.x,playerEye.y-1.60+jumpHeight,playerEye.z)
+ footShadow.position.y=.009-jumpHeight/resident.scale.y
+ footShadow.material.opacity=.81-.39*jumpHeight
+ walkPose(distance,speed,jumpHeight)
+ idleNPC(elapsed)
+ if(firstPerson){
+  resident.visible=false
+  camera.position.copy(playerEye)
+  camera.position.y+=jumpHeight
+  return
+ }
+ pivot.copy(playerEye)
+ pivot.y+=jumpHeight*.68-.42
+ boom.set(0,0,1).applyQuaternion(camera.quaternion)
+ let limit=3.05
+ // Pull in before the camera crosses a wall, counter, floor or ceiling.
+ for(let d=.12;d<=3.12;d+=.1){
+  const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
+  if(z>9.8||z< -73.8||y<playerEye.y-1.28||Math.abs(x)>4.55&&(y>3.02||!clearScenery(x,z))){
+   limit=Math.max(0,d-.16)
+   break
+  }
+ }
+ armLength=Math.min(limit,T.MathUtils.damp(armLength,limit,9,dt))
+ resident.visible=armLength>.76
+ camera.position.copy(pivot).addScaledVector(boom,armLength)
+}
+
 camera.rotation.order='YXZ'
 function release(){
- keys.clear();move=look=-1;stick.set(0,0);knob.style.transform=''
+ stopSprint();keys.clear();move=look=-1;stick.set(0,0);knob.style.transform=''
 }
 function reset(){
- release();camera.position.set(0.25,1.61,6.78);camera.rotation.set(-.02,.064,0,'YXZ')
+ release();playerEye.set(.25,1.61,6.78)
+ camera.position.copy(playerEye)
+ camera.rotation.set(-.16,.064,0,'YXZ')
+ jumpHeight=jumpSpeed=0
+ if(player){player.resident.rotation.y=Math.PI+.064;updatePlayer(0,0,0)}
 }
 reset()
 const canvas=renderer.domElement
@@ -730,11 +804,11 @@ const hint=document.querySelector('footer')!
 let useDrag=!canvas.requestPointerLock
 function showControls(){
  const action=document.pointerLockElement===canvas?'Mouse to look　 /　 Esc to release':useDrag?'Drag to look':'Click to enable mouse look'
- hint.textContent='WASD to walk　 /　 '+action+'　 /　 Shift to run'
+ hint.textContent='WASD to walk　 /　 '+action+'　 /　 Shift to run　 /　 Space to jump　 /　 V for view'
 }
 function turn(dx,dy,sensitivity){
  camera.rotation.y-=dx*sensitivity
- camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-dy*sensitivity,-1.3,1.3)
+ camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-dy*sensitivity,-1.3,firstPerson?1.3:.34)
 }
 function fallback(){
  useDrag=true
@@ -772,7 +846,16 @@ window.onblur=()=>{
  release()
  if(document.pointerLockElement===canvas)document.exitPointerLock()
 }
-window.onkeydown=e=>playing&&keys.add(e.code)
+window.onkeydown=e=>{
+ if(!playing||e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.code==='Space'){
+  if(e.target?.tagName==='BUTTON'&&document.pointerLockElement!==canvas)return
+  e.preventDefault()
+  if(!e.repeat)jump()
+ }else if(e.code==='KeyV'){
+  if(!e.repeat)switchCamera()
+ }else keys.add(e.code)
+}
 window.onkeyup=e=>keys.delete(e.code)
 window.onpointerdown=e=>{
  if(!playing)return
@@ -1465,8 +1548,9 @@ function destination(){
  }while(Math.hypot(g.x-p.x,g.z-p.z)<4)
  stroll.pace=(second ? .77 : .86)+Math.random()*.4
 }
-function walkPose(distance,speed){
- const stride=second ? .99 : 1.08
+function walkPose(distance,speed,air=0){
+ const running=model?.id===7?T.MathUtils.smoothstep(speed,2.4,5):0
+ const stride=model?.id===7?1.48+.92*running:second ? .99 : 1.08
  stroll.phase=(stroll.phase+distance/stride)%1
  const blend=T.MathUtils.smoothstep(speed,0,.79)
  const sway=Math.sin(stroll.phase*Math.PI*2)
@@ -1475,15 +1559,20 @@ function walkPose(distance,speed){
  for(let i=0;i<2;i++){
   const {hip,knee,ankle,arm,elbow}=limbs[i]
   const t=(stroll.phase+i*.5)%1,u=Math.max(0,t*2-1)
-  const forward=blend*stride*.25*(t<.5?1-4*t:-Math.cos(Math.PI*u))
-  const lift=blend*.096*Math.sin(Math.PI*u)**2
+  const forward=blend*Math.min(.405,stride*.25)*(t<.5?1-4*t:-Math.cos(Math.PI*u))
+  const lift=blend*(.096+.085*running)*Math.sin(Math.PI*u)**2
   const height=.84-drop-lift
   const half=Math.acos(Math.min(1,Math.hypot(height,forward)/.84))
   hip.rotation.x=-Math.atan2(forward,height)-half
   knee.rotation.x=2*half
   ankle.rotation.x=-hip.rotation.x-knee.rotation.x
   arm.rotation.x=forward*.94
-  elbow.rotation.x=-blend*.13-forward*.23
+  elbow.rotation.x=-blend*.13-forward*.23-running*.55
+  if(air>0){
+   hip.rotation.x-=air*(i ? .34 : .67)
+   knee.rotation.x+=air*.8
+   arm.rotation.x+=air*(i?-.4:.4)
+  }
  }
  walker.position.copy(pelvis.position)
 }
@@ -1498,7 +1587,7 @@ function roam(dt){
   return
  }
  if(d<.05){s.pause=1+Math.random()*3;s.speed=0;walkPose(0,0);return}
- const ax=camera.position.x-p.x,az=camera.position.z-p.z
+ const ax=playerEye.x-p.x,az=playerEye.z-p.z
  const along=(ax*dx+az*dz)/d,offset=(ax*dz-az*dx)/d
  let heading=Math.atan2(dx,dz)
  if(along>0&&along<1.75&&Math.abs(offset)<.98){
@@ -1521,7 +1610,7 @@ function roam(dt){
  const x=T.MathUtils.clamp(p.x+Math.sin(resident.rotation.y)*dt*s.speed,-3.88,3.88)
  const z=T.MathUtils.clamp(p.z+Math.cos(resident.rotation.y)*dt*s.speed,-71,7)
  let step=Math.hypot(x-p.x,z-p.z)
- const separation=Math.hypot(x-camera.position.x,z-camera.position.z)
+ const separation=Math.hypot(x-playerEye.x,z-playerEye.z)
  if(separation<.66&&separation<Math.hypot(ax,az))step=0
  for(const peer of pedestrians){
   if(peer.resident===resident)continue
@@ -1592,7 +1681,8 @@ function idleNPC(time){
   walker.add(head)
   accessories(head,walker)
  }
- return {resident,stroll,animatedParts,roam,idleNPC,head}
+ return {resident,stroll,animatedParts,roam,idleNPC,head,walkPose,
+  footShadow:resident.children.find(o=>o.geometry===contactDisc)}
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
  progress(92,'Preparing characters · '+quality)
@@ -1609,7 +1699,8 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
   if(model.id===6){linParts=parts;naraMeshes=naraParts(parts)}
   pedestrians.push(pedestrian(parts,false,true,false,model))
  }
- pedestrians.push(pedestrian(arin,false,true,false,{...kit[0],id:7}))
+ player=pedestrian(arin,false,true,false,{...kit[0],id:7})
+ reset()
  pedestrians.push(pedestrian(naraMeshes,false,true,false,{...kit[1],id:8}))
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
@@ -1626,6 +1717,9 @@ function updateCrowd(dt,time){
 }
 function clearAt(x,z){
  for(const {resident} of pedestrians)if(Math.hypot(x-resident.position.x,z-resident.position.z)<.49)return false
+ return clearScenery(x,z)
+}
+function clearScenery(x,z){
  if(z>7.5||z< -71.5)return false
  const room=venueAt(x,z)
  if(!room)return true
@@ -1638,8 +1732,8 @@ function clearAt(x,z){
 let elapsed=0
 function movePlayer(dt){
  elapsed+=dt
- const p=camera.position
- const travel=dt*(keys.has('ShiftLeft')?5:2.4)
+ const p=playerEye
+ const travel=dt*((sprintTouch!==-1||keys.has('ShiftLeft')||keys.has('ShiftRight'))?5:2.4)
  // Short steps let the player slide around corners without crossing thin rails.
  const steps=Math.ceil(travel/.09)||1
  for(let step=0;step<steps;step++){
@@ -1691,7 +1785,9 @@ function frame(){
  const dt=Math.min(clock.getDelta(),.06)
  v.set(stick.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,stick.y+Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
  v.clampLength(0,1).applyAxisAngle(camera.up,camera.rotation.y)
+ const oldX=playerEye.x,oldZ=playerEye.z
  movePlayer(dt)
+ updatePlayer(dt,playerEye.x-oldX,playerEye.z-oldZ)
  updateCrowd(dt,elapsed)
  renderer.render(scene,camera)
 }
