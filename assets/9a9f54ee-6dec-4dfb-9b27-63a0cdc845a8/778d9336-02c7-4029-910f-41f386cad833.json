@@ -1,0 +1,21 @@
+{
+  "id": 16,
+  "title": "NPC 16 • KRISTI",
+  "spawn": [
+    -2.1,
+    0.009,
+    -7.4,
+    0.1
+  ],
+  "goal": [
+    2.3,
+    1.4
+  ],
+  "pause": 2.7,
+  "glb": [
+    "assets/9a9f54ee-6dec-4dfb-9b27-63a0cdc845a8/a948e7c9-aeca-4bd8-a943-0cd49283c87c.glb",
+    1049228,
+    "95e2d9c24834"
+  ],
+  "parts": {}
+}

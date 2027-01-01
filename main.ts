@@ -9,6 +9,16 @@ import profile4 from './assets/5c323dec-af3c-4aa9-92b3-5f5a17abb062/8283c704-9ac
 import profile5 from './assets/c2172b97-8ddd-4fc2-9b62-a443661ac8bb/cd6e80ac-5604-492a-8499-a263e7bcd3e0.json'
 import profile6 from './assets/0fc81dab-5566-4806-b80c-e17dffce5de9/7396759a-2bb8-40ce-aaea-147fe5c1ec12.json'
 import {Reflector} from 'three/addons/objects/Reflector.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import profile10 from './assets/20dcad7a-c9c2-4866-8962-03be68aaa47b/6e64f016-250f-4d21-894a-8975046483be.json'
+import profile11 from './assets/0cd20f7b-ed2f-44ff-963f-040b0cb16083/9e65fcb2-63db-45ec-972d-c82ed6ce317b.json'
+import profile12 from './assets/cca9f13e-8920-4082-885c-cef3a0c5114a/f397cb2d-04b7-4717-9943-a1c9b8629ef2.json'
+import profile13 from './assets/11e9c0c9-ab70-4092-be44-5b7bb003f081/e5ae1d25-0085-4993-b56b-356b8e032c3a.json'
+import profile14 from './assets/d60bb254-3b16-49b8-8177-b11067b5e71b/8b23c2ba-644c-461d-9375-bc882b3192c7.json'
+import profile15 from './assets/b0610f3e-7860-4ff9-bf63-36308014ca77/dc2a249b-f251-4f6d-861d-51a3ef45c5de.json'
+import profile16 from './assets/9a9f54ee-6dec-4dfb-9b27-63a0cdc845a8/778d9336-02c7-4029-910f-41f386cad833.json'
+import profile17 from './assets/7e970d6f-4345-4318-962f-4d76aa26ba1c/f87523ee-a3d8-4749-8d54-d6e02afd1a89.json'
+import profile18 from './assets/1833b47f-55f8-4866-94d8-3d250a6efa9e/d24e24be-0b78-4088-815f-4edd0ea7943f.json'
 import * as T from 'three'
 import {gold,led,stone} from './details'
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.045,155)
@@ -85,7 +95,7 @@ const ultra=!compact && renderer.capabilities?.maxTextureSize>=8192 && (navigato
 const quality=ultra?'8K':'4K'
 const streetPhotos=[]
 let playing=false
-const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7,profile8,profile9]
+const profiles=[profile1,profile2,profile3,profile4,profile5,profile6,profile7,profile8,profile9,profile10,profile11,profile12,profile13,profile14,profile15,profile16,profile17,profile18]
 const files={}
 function paths(id,part){
  const owner=profiles[id-1].sharedWith||id
@@ -2581,6 +2591,149 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  pedestrians.push(pedestrian(naraMeshes,false,true,false,{...kit[1],id:8}))
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
+ const gltfLoader=new GLTFLoader()
+ const glbProfiles=[profile10,profile13,profile14,profile15,profile16]
+ function glbPedestrian(profile,gltf){
+  const resident=new T.Group()
+  resident.name=profile.title
+  resident.visible=false
+  scene.add(resident)
+  const walker=new T.Group()
+  resident.add(walker)
+  const pelvis=new T.Bone()
+  const limbs=[]
+  function joint(parent,x,y,z){
+   const bone=new T.Bone()
+   bone.position.set(x,y,z)
+   parent.add(bone)
+   return bone
+  }
+  for(const sign of [-1,1]){
+   const hip=joint(pelvis,sign*.082,.94,0)
+   const knee=joint(hip,0,-.42,0)
+   const ankle=joint(knee,0,-.42,0)
+   const arm=joint(pelvis,sign*.156,1.406,0)
+   const elbow=joint(arm,sign*.064,-.25,-.025)
+   limbs.push({hip,knee,ankle,arm,elbow})
+  }
+  resident.add(pelvis)
+  const modelRoot=gltf.scene
+  const lights=[]
+  modelRoot.traverse(obj=>{
+   if(obj.isLight)lights.push(obj)
+   if(obj.isMesh){
+    obj.receiveShadow=true
+    obj.frustumCulled=false
+   }
+  })
+  for(const light of lights)light.removeFromParent()
+  modelRoot.updateMatrixWorld(true)
+  const box=new T.Box3().setFromObject(modelRoot)
+  const size=box.getSize(new T.Vector3())
+  const scale=size.y>0?1.65/size.y:1
+  modelRoot.scale.multiplyScalar(scale)
+  modelRoot.updateMatrixWorld(true)
+  const scaledBox=new T.Box3().setFromObject(modelRoot)
+  const center=scaledBox.getCenter(new T.Vector3())
+  modelRoot.position.x-=center.x
+  modelRoot.position.z-=center.z
+  modelRoot.position.y-=scaledBox.min.y
+  walker.add(modelRoot)
+  const mixer=gltf.animations?.length?new T.AnimationMixer(modelRoot):null
+  if(mixer)mixer.clipAction(gltf.animations[0]).play()
+  const stroll={phase:0,speed:0,pause:profile.pause,goal:new T.Vector3(profile.goal[0],0,profile.goal[1]),pace:.95,blocked:0}
+  function destination(){
+   const p=resident.position,g=stroll.goal
+   do{
+    g.set((Math.random()-.5)*7.3,0,T.MathUtils.clamp(p.z+(Math.random()-.5)*42,-70.6,6.5))
+   }while(Math.hypot(g.x-p.x,g.z-p.z)<4)
+   stroll.pace=.82+Math.random()*.35
+  }
+  let lastTime=null
+  function walkPose(distance,speed){
+   const stride=1.05
+   stroll.phase=(stroll.phase+distance/stride)%1
+   const blend=T.MathUtils.smoothstep(speed,0,.79)
+   const sway=Math.sin(stroll.phase*Math.PI*2)
+   const drop=blend*(.012+.028*(1-sway*sway))
+   walker.position.set(.018*sway*blend,-drop,0)
+   walker.rotation.z=blend*sway*.025
+  }
+  function sitPose(){
+   walker.position.set(0,-.4,0)
+  }
+  function roam(dt){
+   if(!resident.visible)return
+   const p=resident.position,s=stroll,g=s.goal
+   const dx=g.x-p.x,dz=g.z-p.z,d=Math.hypot(dx,dz)
+   if(s.pause>0){
+    s.pause-=dt
+    if(s.pause<=0&&d<.35)destination()
+    walkPose(0,0)
+    return
+   }
+   if(d<.05){s.pause=1+Math.random()*3;s.speed=0;walkPose(0,0);return}
+   const ax=playerEye.x-p.x,az=playerEye.z-p.z
+   const along=(ax*dx+az*dz)/d,offset=(ax*dz-az*dx)/d
+   let heading=Math.atan2(dx,dz)
+   if(along>0&&along<1.75&&Math.abs(offset)<.98){
+    const side=Math.abs(p.x)>2.9?-Math.sign(p.x*dz||1):(offset>=0?-1:1)
+    heading+=side*1.29*(1-Math.abs(offset))*(1-along/2.4)
+   }
+   for(const peer of pedestrians){
+    if(peer.resident===resident)continue
+    const q=peer.resident.position,rx=q.x-p.x,rz=q.z-p.z
+    const ahead=(rx*dx+rz*dz)/d,lateral=(rx*dz-rz*dx)/d
+    if(ahead>0&&ahead<2&&Math.abs(lateral)<.94){
+     heading+=(lateral>.04?-1:1)*1.38*(1-Math.abs(lateral))*(1-ahead/2.5)
+    }
+   }
+   const delta=heading-resident.rotation.y
+   const angle=Math.atan2(Math.sin(delta),Math.cos(delta))
+   resident.rotation.y+=T.MathUtils.clamp(angle,-dt*3.3,dt*3.3)
+   const desired=Math.min(s.pace,d*2.6)*Math.max(0,Math.cos(angle))
+   s.speed+=T.MathUtils.clamp(desired-s.speed,-dt*3,dt*1.8)
+   const x=T.MathUtils.clamp(p.x+Math.sin(resident.rotation.y)*dt*s.speed,-3.88,3.88)
+   const z=T.MathUtils.clamp(p.z+Math.cos(resident.rotation.y)*dt*s.speed,-71,7)
+   let step=Math.hypot(x-p.x,z-p.z)
+   const separation=Math.hypot(x-playerEye.x,z-playerEye.z)
+   if(separation<.66&&separation<Math.hypot(ax,az))step=0
+   for(const peer of pedestrians){
+    if(peer.resident===resident)continue
+    const q=peer.resident.position
+    if(Math.hypot(x-q.x,z-q.z)<.76)step=0
+   }
+   if(step>0)p.set(x,p.y,z)
+   s.blocked=step<dt*.08?s.blocked+dt:0
+   if(s.blocked>1.15){destination();s.blocked=0}
+   walkPose(step,step/Math.max(dt,.0001))
+  }
+  function idleNPC(time){
+   if(mixer){
+    if(lastTime!==null)mixer.update(Math.min(Math.max(time-lastTime,0),.06))
+    lastTime=time
+   }
+  }
+  resident.position.set(...profile.spawn.slice(0,3))
+  resident.rotation.y=profile.spawn[3]
+  resident.visible=true
+  moon.shadow.needsUpdate=true
+  const previous=origin
+  origin=resident
+  shadow(0,.009,0,.83,.62,.81)
+  origin=previous
+  const head=new T.Group()
+  return {resident,limbs,walker,lip:new T.Vector3(0,1.568,.063),reach:new T.Vector3(.36,0,.057),stroll,animatedParts:[],roam,idleNPC,head,walkPose,sitPose,
+   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
+ }
+ await Promise.all(glbProfiles.map(async profile=>{
+  try{
+   const gltf=await gltfLoader.loadAsync('./'+profile.glb[0])
+   pedestrians.push(glbPedestrian(profile,gltf))
+  }catch(err){
+   console.error('Failed to load GLB NPC',profile.title,err)
+  }
+ }))
  downloads.clear()
 })
 // Forearm-to-fingertip offsets measured in each mesh's bind pose.

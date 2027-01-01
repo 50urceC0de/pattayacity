@@ -1,0 +1,21 @@
+{
+  "id": 17,
+  "title": "NPC 17 • HANA",
+  "spawn": [
+    2.5,
+    0.009,
+    -8.1,
+    -0.2
+  ],
+  "goal": [
+    -2.2,
+    3
+  ],
+  "pause": 2,
+  "glb": [
+    "assets/7e970d6f-4345-4318-962f-4d76aa26ba1c/60f44e1c-abad-4cf7-bfbc-3d879d2cc48e.glb",
+    224120,
+    "bd2af92cfdbb"
+  ],
+  "parts": {}
+}
