@@ -59,11 +59,15 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 #drinks #grab{border-color:#8af4d4;color:#b3ffe7}
 #drinks button:disabled{opacity:.75}
 @media(max-width:780px){#drinks{top:21%}#drinks button{padding:6px 11px;font-size:12px}}
+#chooseNPC,#skipNPC{position:static;margin:10px 4px;min-height:44px;border-color:#83ffeb}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
  <progress id="meter" max="100" value="0"></progress>
  <div class="readout"><span id="stage">Preparing the street</span><b id="percent">0%</b></div>
+ <input type="file" id="localNPC" hidden>
+ <button id="chooseNPC" hidden>Load Harpy.npc</button>
+ <button id="skipNPC" hidden>Play without Harpy</button>
  <button id="retry" hidden onclick="location.reload()">Retry</button></div>
 </div>
 
@@ -195,5 +199,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=d28f1c50"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=92e3f83c"></script></html>
 

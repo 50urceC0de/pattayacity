@@ -1925,8 +1925,8 @@ function shopReflections(){
  return t
 }
 const reflections=hdr?shopReflections():null
-async function loadCharacterPart(name,id=3,shared=null){
- const [packed,base,detail]=(await chunks(name,id)).split('.')
+async function loadCharacterPart(name,id=3,shared=null,localData=null){
+ const [packed,base,detail]=(localData??await chunks(name,id)).split('.')
  const bytes=Uint8Array.from(atob(packed),ch=>ch.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
  const buffer=await new Response(stream).arrayBuffer()
@@ -1960,6 +1960,13 @@ async function loadCharacterPart(name,id=3,shared=null){
   const t=await new T.TextureLoader().loadAsync('data:image/webp;base64,'+s)
   t.anisotropy=compact?2:4
   return t
+ }
+ if(id==='harpy'){
+  const [map,normalMap]=await Promise.all([texture(base),texture(detail)])
+  map.colorSpace=T.SRGBColorSpace
+  const mesh=new T.SkinnedMesh(g,new T.MeshStandardMaterial({map,normalMap,normalScale:new T.Vector2(.48,.48),side:T.DoubleSide,roughness:.57,envMap:reflections,envMapIntensity:.54}))
+  mesh.name='harpy';mesh.receiveShadow=true;mesh.frustumCulled=false
+  return mesh
  }
  if(id===9){
   // Mira shares Lin's CC0 face and eyes. The outfit and accessories use
@@ -2333,7 +2340,7 @@ function naraParts(source){
 
 function pedestrian(parts,second,third=false,mali=false,model=null){
 const resident=new T.Group()
-const profile=profiles[(model?.id??(mali?4:third?3:second?2:1))-1]
+const profile=model?.profile??profiles[(model?.id??(mali?4:third?3:second?2:1))-1]
 resident.name=profile.title
 resident.visible=false
 scene.add(resident)
@@ -2508,6 +2515,7 @@ function roam(dt){
    resident.add(mesh)
   }
   for(const [i,side] of [-1,1].entries()){
+   if(model?.id==='harpy')continue
    if(model){
     limbs[i].arm.rotation.z=-side*(model.id===9?1.24:model.id===8?1.32:model.id===6?1.36:model.id===7?1.37:1.43)
     limbs[i].elbow.rotation.z=-side*.112
@@ -2557,9 +2565,52 @@ function idleNPC(time){
   walker.add(head)
   accessories(head,walker)
  }
- const lip=third?(model?(model.id===5?[1.645,.106]:[1.568,.063]):[1.616,.144]):[1.562,.15]
+ const lip=model?.id==='harpy'?[1.517,.088]:third?(model?(model.id===5?[1.645,.106]:[1.568,.063]):[1.616,.144]):[1.562,.15]
  return {resident,limbs,walker,lip:new T.Vector3(0,...lip),reach:greetingReach(model?.id??(third?3:1)),stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
+}
+// Optional local character pack. No model data is sent to a server.
+async function addHarpy(file){
+ if(file.size!==1092274)throw Error('Choose the Harpy.npc file')
+ const bytes=await file.arrayBuffer()
+ const digest=await crypto.subtle.digest('SHA-256',bytes)
+ if(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')!=='3cda2eb50c59ceb5e28e8ea0de278164dfe0924c70891e588f457753777aadea')throw Error('Choose the original Harpy.npc file')
+ const mesh=await loadCharacterPart('harpy','harpy',null,new TextDecoder().decode(bytes))
+ const model={id:'harpy',profile:{title:'HARPY',spawn:[1.52,.009,.78,-.42],goal:[2.18,-8.25],pause:5},hip:[.891,-.014],knee:[-.414,-.009],foot:[-.387,-.026],shoulder:[.132,1.365,.016],elbow:[.093,-.248,-.021],neck:[1.46,.018]}
+ const npc=pedestrian([mesh],false,true,false,model)
+ pedestrians.push(npc)
+}
+async function localCharacter(){
+ const key='./local-harpy-v1'
+ let cache
+ try{
+  cache=await caches.open('pattayacity-local-v1')
+  const stored=await cache.match(key)
+  if(stored){await addHarpy(await stored.blob());return}
+ }catch{await cache?.delete(key).catch(()=>{})}
+ if(typeof location==='undefined'||new URLSearchParams(location.search).get('harpy')!=='1')return
+ const picker=document.querySelector('#localNPC'),choose=document.querySelector('#chooseNPC'),skip=document.querySelector('#skipNPC')
+ label.textContent='Load Harpy.npc from your device'
+ choose.hidden=skip.hidden=false
+ await new Promise(done=>{
+  skip.onclick=()=>done(true)
+  choose.onclick=()=>picker.click()
+  picker.onchange=async()=>{
+   const file=picker.files?.[0]
+   if(!file)return
+   choose.disabled=skip.disabled=true
+   try{
+    await addHarpy(file)
+    try{await cache?.put(key,new Response(file))}catch{}
+    done(true)
+   }catch(e){
+    label.textContent=e.message
+    picker.value=''
+    choose.disabled=skip.disabled=false
+   }
+  }
+ })
+ choose.hidden=skip.hidden=true
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
  progress(92,'Preparing characters · '+quality)
@@ -2581,10 +2632,12 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  pedestrians.push(pedestrian(naraMeshes,false,true,false,{...kit[1],id:8}))
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
+ await localCharacter()
  downloads.clear()
 })
 // Forearm-to-fingertip offsets measured in each mesh's bind pose.
 function greetingReach(id){
+ if(id==='harpy')return new T.Vector3(.069,-.264,-.024)
  if(id<=2)return new T.Vector3(.012,-.362,.152)
  if(id<=4)return new T.Vector3(.198,-.345,0)
  return id===5?new T.Vector3(.441,0,.061):new T.Vector3(.36,0,.057)
