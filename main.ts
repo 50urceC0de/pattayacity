@@ -734,6 +734,149 @@ function advance(t,h){
  if(!balls.some(b=>b.vx||b.vz))settle(t)
 }
 
+// Original label layouts. Palette, glass tint, liquid, profile.
+const drinks=[
+ ['Singha','LAGER','#fff0c2','#8c5418',0x9e531e,0xf3a627,0],
+ ['Chang','LAGER','#115741','#f9e6a7',0x1b783b,0xffae25,0],
+ ['Leo','BEER','#a42018','#ffe6b0',0x8d4417,0xe19218,0],
+ ['Heineken','LAGER','#107248','#fff5da',0x25a548,0xeab32f,0],
+ ['Guinness','STOUT','#161519','#ebc577',0x502a16,0x331509,0],
+ ['Jameson','WHISKEY','#f6e4b8','#7a2f24',0x226346,0xc7741c,1],
+ ['Bacardi','RUM','#f6ede1','#92252b',0xe7fbff,0xe2f7ff,1],
+ ['Absolut','VODKA','#e7f4fa','#164395',0xaaddee,0xe2f8ff,2],
+ ['Gordon’s','GIN','#19462d','#ffd986',0x358648,0xc7ebba,2],
+ ['Patrón','TEQUILA','#ebddbf','#372414',0xe2f1ee,0xfbe8c7,2],
+ ['Chivas','SCOTCH','#481626','#fbd285',0xe2c398,0xc46209,2],
+ ['Merlot','RED WINE','#412437','#fce7bf',0x354b24,0x700e30,1],
+ ['Draught','PINT','#ffeac4','#643921',0xf3ffff,0xf4990e,3],
+ ['Whisky','ON ICE','#ffeac4','#643921',0xf3ffff,0xc66012,4],
+ ['Water','SPARKLING','#c6efff','#074364',0xc8edff,0xc3ecff,1]
+]
+const atlas=paint(2048,1024,c=>{
+ drinks.forEach(([name,kind,bg,fg],i)=>{
+  c.save();c.translate(i%4*512,Math.floor(i/4)*256)
+  c.fillStyle=bg;c.fillRect(0,0,512,256)
+  c.textAlign='center';c.strokeStyle=c.fillStyle=fg
+  c.lineWidth=5;c.strokeRect(10,10,492,236);c.lineWidth=1;c.strokeRect(19,19,474,218)
+  c.font='bold 29px Georgia';c.fillText('◆',256,60)
+  c.font='bold 78px Georgia';c.fillText(name,256,142,405)
+  c.font='bold 24px system-ui';c.fillText(kind.split('').join(' '),256,191,420)
+  c.font='16px system-ui';c.fillText('•   PATTAYA   /   06   •',256,224)
+  c.restore()
+ })
+})
+atlas.anisotropy=4
+const barEnv=new T.CubeTexture(Array.from({length:6},(_,i)=>paint(128,128,c=>{
+ c.fillStyle=i===2?'#c4a787':'#16132b';c.fillRect(0,0,128,128)
+ for(const [x,w,color] of [[9,4,'#61eaff'],[32,12,'#fff4e1'],[48,2,'#ffffff'],[98,7,'#fc5898']]){
+  c.fillStyle=color;c.fillRect(x,9,w,94)
+ }
+ c.fillStyle='#fff4d2';c.fillRect(0,12,128,6)
+}).image))
+barEnv.colorSpace=T.SRGBColorSpace;barEnv.needsUpdate=true
+const vessels=[
+ [[0,.002],[.029,.002],[.034,.009],[.034,.145],[.032,.157],[.021,.18],[.013,.205],[.012,.246],[.015,.249],[.015,.256],[.01,.256],[.01,.239]],
+ [[0,.002],[.036,.002],[.042,.014],[.042,.185],[.04,.2],[.016,.225],[.014,.287],[.017,.289],[.017,.299],[.011,.299],[.011,.28]],
+ [[0,.002],[.041,.002],[.049,.015],[.049,.147],[.045,.167],[.027,.187],[.017,.192],[.016,.239],[.02,.24],[.02,.252],[.012,.252],[.012,.231]],
+ [[0,0],[.032,0],[.034,.01],[.046,.165],[.043,.165],[.031,.012],[0,.012]],
+ [[0,0],[.041,0],[.043,.009],[.045,.102],[.042,.102],[.04,.016],[0,.016]]
+]
+const heights=[.256,.299,.252,.165,.102],radii=[.034,.042,.049,.046,.045]
+const turnGlass=(points,n=36)=>new T.LatheGeometry(points.map(([x,y])=>new T.Vector2(x,y)),n)
+const jarGeometry=vessels.map(p=>turnGlass(p))
+const paper=new T.MeshPhongMaterial({map:atlas,emissiveMap:atlas,emissive:0x666666,shininess:22})
+const labelGeometry=drinks.map((d,i)=>{
+ const r=radii[d[6]]+.0007
+ const g=new T.CylinderGeometry(r,r,.087,24,1,true,-1.29,2.58)
+ const uv=g.attributes.uv
+ for(let j=0;j<uv.count;j++)uv.setXY(j,(i%4+.007+uv.getX(j)*.986)/4,(3-Math.floor(i/4)+.007+uv.getY(j)*.986)/4)
+ return g
+})
+const polished=(color,opacity)=>new T.MeshPhongMaterial({color,transparent:true,opacity,envMap:barEnv,combine:T.AddOperation,reflectivity:.76,shininess:115,specular:0xffffff,depthWrite:false})
+const iceMat=polished(0xe9ffff,.64)
+const foamMat=new T.MeshPhongMaterial({color:0xffefcb})
+const lipMat=polished(0xffffff,.61)
+const rimGeo=new T.TorusGeometry(1,.038,6,36)
+const coasterMat=new T.MeshPhongMaterial({color:0x37212a,specular:0x88644b})
+const drinkKits=drinks.map((d,i)=>{
+ const k=d[6],r=radii[k],h=heights[k],open=k>=3
+ const group=new T.Group()
+ const glass=part(group,jarGeometry[k],polished(d[4],open?.19:.42),0,0,0)
+ glass.renderOrder=4
+ const lip=part(group,rimGeo,lipMat,0,h,0)
+ lip.rotation.x=Math.PI/2;lip.scale.setScalar(open?r-.001:k===0?.013:.016);lip.renderOrder=5
+ const liquid=new T.Group();group.add(liquid);liquid.position.y=open?.014:.009
+ const high=[.166,.199,.164,.136,.052][k]
+ const fill=part(liquid,new T.CylinderGeometry(r-.005,k===3?.031:r-.005,high,32),new T.MeshPhongMaterial({color:d[5],emissive:d[5],emissiveIntensity:.16,shininess:70,transparent:true,opacity:i===14?.36:.89}),0,high/2,0)
+ fill.renderOrder=2
+ if(!open){
+  part(group,labelGeometry[i],paper,0,.084,0)
+  const band=part(group,rail,new T.MeshPhongMaterial({color:d[3],shininess:75}),0,h-.034,0)
+  band.scale.set(k===0?.027:.034,.012,k===0?.027:.034)
+ }else if(k===3){
+  part(liquid,rail,foamMat,0,high+.005,0).scale.set(.083,.012,.083)
+  for(let n=0;n<12;n++){
+   const a=n*2.4
+   const bubble=part(liquid,sphere,foamMat,.035*Math.sin(a),.05+n*.007,.035*Math.cos(a))
+   bubble.scale.setScalar(.05+n%3*.024);bubble.renderOrder=3
+  }
+ }else for(let n=0;n<3;n++){
+  const ice=part(liquid,rounded,iceMat,.018*Math.cos(n*2.1),.054+n*.004,.018*Math.sin(n*2.1))
+  ice.scale.setScalar(.028);ice.rotation.set(.3*n,.5*n,.18);ice.renderOrder=3
+ }
+ return {group,liquid:group.children.indexOf(liquid)}
+})
+const stockBody=turnGlass(vessels[0],12)
+const stockGlass=new T.MeshPhongMaterial({envMap:barEnv,combine:T.AddOperation,reflectivity:.35,shininess:85})
+function stockBar(venue,i){
+ const cases=new T.Group()
+ venue.front.add(cases)
+ const bodies=new T.InstancedMesh(stockBody,stockGlass,44)
+ const caps=new T.InstancedMesh(rail,metalMaterial,44)
+ const tags=[],uv=[],idx=[]
+ cases.add(bodies,caps)
+ for(let row=0;row<(venue.club?0:2);row++){
+  box(0,1.42+row*.48,-8.76,7.5,.048,.44,0xffbb77,true)
+  for(let j=0;j<22;j++){
+   const n=row*22+j,id=(i+j+row*5)%12,d=drinks[id],x=-3.34+j*.31,y=1.444+row*.48
+   const s=1.15+id%4*.11,w=.047*s
+   temp.position.set(x,y,-8.74);temp.scale.set(s*1.5,s,s*1.5);temp.updateMatrix()
+   bodies.setMatrixAt(n,temp.matrix);bodies.setColorAt(n,new T.Color(d[4]))
+   temp.position.y+=.256*s;temp.scale.set(.052,.021,.052);temp.updateMatrix()
+   caps.setMatrixAt(n,temp.matrix);caps.setColorAt(n,new T.Color(d[3]))
+   const start=tags.length/3
+   for(let a=0;a<=6;a++){
+    const angle=(a-3)*.38
+    for(const b of [0,1]){
+     tags.push(x+(w+.005)*Math.sin(angle),y+s*(.034+.093*b),-8.74+(w+.005)*Math.cos(angle))
+     uv.push((id%4+.01+.98*a/6)/4,(3-Math.floor(id/4)+.01+.98*b)/4)
+    }
+    const q=start+2*a
+    if(a<6)idx.push(q,q+2,q+1,q+1,q+2,q+3)
+   }
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(tags,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals()
+ if(!venue.club)cases.add(new T.Mesh(g,paper));else cases.clear()
+ venue.stock=cases
+ venue.servings=[]
+ function serve(id,x,y,depth){
+  const item=drinkKits[id].group.clone()
+  item.position.set(x,y+.007,-depth)
+  venue.front.add(item)
+  const base=part(venue.front,rail,coasterMat,x,y+.003,-depth)
+  base.scale.set(.132,.006,.132)
+  base.visible=item.visible=false
+  venue.servings.push({id,item,base,x:venue.side*(5+depth),z:venue.z+venue.side*x,remaining:3})
+ }
+ for(const dir of [-1,1]){
+  const depth=venue.club?4.35:3.33,y=(venue.club?.44:.19)+.8375
+  serve(12,dir*2.05,y,depth-.36);serve((i+(dir+1)*3)%12,dir*1.82,y,depth)
+  serve(13,dir*2.05,y,depth+.36)
+ }
+ if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,(n-7)*.43,1.43,6.78)
+}
 const woofer=paint(128,128,c=>{
  for(const [radius,tint] of [[63,'#857886'],[58,'#0d0c10'],[49,'#292838'],[26,'#151421'],[18,'#403549']]){
   c.fillStyle=tint;c.beginPath();c.arc(64,64,radius,0,Math.PI*2);c.fill()
@@ -780,6 +923,7 @@ for(let i=0;i<20;i++){
  }
  const logo=sign(names[k],color,k)
  fitRoom(i,k,color,logo,side,z)
+ stockBar(venues[i],i)
  const round=disc(k===1?'WB':names[k],k===0?'#00fdff':color)
  if(k===0){
   panel(0,4.88,.07,7.96,2.93,facade)
@@ -889,15 +1033,7 @@ for(let i=0;i<20;i++){
   for(let x=-3.6;x<=3.61;x+=.9)if(Math.abs(x)>1.2)box(x,.82,.18,.046,1.26,.046,0x1c1a28)
   for(let y of [.6,1.4])for(const d of [-1,1])box(d*2.48,y,.18,2.3,.053,.06,0xaaa4ae)
  }
- // Bottle shelves, counter, metal rails and upholstered seats
- for(let row=0;row<2;row++){
-  box(0,1.42+row*.48,-8.76,7.5,.048,.44,0xffbb77,true)
-  for(let j=0;j<22;j++){
-   const x=-3.34+j*.31,y=1.6+row*.48
-   box(x,y,-8.74,.136,.3,.13,[0x9b6233,0x3c6450,0x623732,0xd3bf9b][(i+j+row)%4])
-   box(x,y+.18,-8.74,.065,.13,.065,0xd1b477)
-  }
- }
+
  flush(venues[i].instances)
 }
 function flush(group){
@@ -977,7 +1113,7 @@ const board=document.querySelector('#score'),notice=document.querySelector('#not
 let match=null,aim=0,dragCue=-1
 function nearbyTable(){
  const room=venueAt(playerEye.x,playerEye.z)
- if(!room?.table||seated||jumpHeight||jumpSpeed)return null
+ if(!room?.table||held||seated||jumpHeight||jumpSpeed)return null
  const dx=Math.max(0,Math.abs(Math.abs(playerEye.x)-9.75)-1.18)
  const dz=Math.max(0,Math.abs(playerEye.z-room.z)-.67)
  return Math.hypot(dx,dz)<.87?room.table:null
@@ -1067,7 +1203,123 @@ function renderTable(dt){
  }
  renderer.render(snookerScene,overhead)
 }
+const tray=document.querySelector('#drinks')
+const grab=document.querySelector('#grab'),cycleDrink=document.querySelector('#cycleDrink')
+const putBack=document.querySelector('#putBack')
+const carry=new T.Group()
+scene.add(carry)
+let held=null,choices=[],chosen=null,sipTime=0,barRoom=null
+function barHint(){
+ const room=venueAt(playerEye.x,playerEye.z)
+ if(barRoom!==room){
+  if(barRoom)for(const o of barRoom.servings){o.item.visible=o===held;o.base.visible=false}
+  barRoom=room
+ }
+ choices=[]
+ if(room)for(const o of room.servings){
+  const dist=Math.hypot(playerEye.x-o.x,playerEye.z-o.z)
+  o.base.visible=dist<7
+  o.item.visible=o===held||dist<7
+  if(dist<1.56&&!jumpHeight&&!jumpSpeed){o.dist=dist;choices.push(o)}
+ }
+ choices.sort((a,b)=>a.dist-b.dist)
+ if(!choices.includes(chosen))chosen=null
+ const current=held||chosen||choices[0]
+ tray.hidden=!current
+ if(!current)return
+ const name=drinks[current.id][0]
+ const label=(held?(sipTime?'Drinking…':held.remaining?'Drink · '+name+'  '+held.remaining+'/3':'Empty · '+name):'Pick up · '+name)+(compact?'':' [G]')
+ if(grab.textContent!==label)grab.textContent=label
+ grab.disabled=!!held&&(!held.remaining||!!sipTime)
+ cycleDrink.hidden=!!held||choices.length<2
+ putBack.hidden=!held
+ putBack.disabled=!!sipTime
+}
+function useDrink(){
+ if(!playing||match||sipTime)return
+ if(held){
+  if(held.remaining)sipTime=1.48
+ }else{
+  barHint()
+  held=chosen||choices[0]
+  if(!held)return
+  held.item.visible=false
+  carry.add(held.item)
+  held.item.visible=true
+  held.item.position.set(0,0,0)
+  chosen=null
+  drinkPose(0)
+ }
+ barHint()
+ if(held)held.item.visible=true
+}
+function returnDrink(){
+ if(!held||sipTime||match)return
+ const o=held
+ o.base.parent.add(o.item)
+ o.item.position.copy(o.base.position);o.item.position.y+=.004
+ o.item.rotation.set(0,0,0)
+ o.remaining=3
+ o.item.children[drinkKits[o.id].liquid].scale.y=1
+ o.item.children[drinkKits[o.id].liquid].visible=true
+ const {arm,elbow}=player.limbs[0]
+ arm.rotation.set(0,0,1.37);elbow.rotation.set(0,0,.112)
+ o.item.visible=o.base.visible
+ held=null;carry.visible=false
+ barHint()
+}
+function nextDrink(){
+ if(!held&&choices.length>1){
+  chosen=choices[(choices.indexOf(chosen||choices[0])+1)%choices.length]
+  barHint()
+ }
+}
+grab.onclick=useDrink;cycleDrink.onclick=nextDrink;putBack.onclick=returnDrink
+function drinkPose(dt){
+ if(!held)return
+ const k=drinks[held.id][6],h=heights[k]
+ const old=sipTime
+ sipTime=Math.max(0,sipTime-dt)
+ if(old>.58&&sipTime<=.58)held.remaining--
+ const smooth=T.MathUtils.smoothstep
+ const lift=smooth(1.48-sipTime,0,.55)*smooth(sipTime,0,.5)
+ const liquid=held.item.children[drinkKits[held.id].liquid]
+ liquid.scale.y=T.MathUtils.damp(liquid.scale.y,held.remaining/3,12,dt)
+ liquid.visible=liquid.scale.y>.018
+ carry.visible=true;held.item.visible=true
+ const {resident,limbs}=player
+ const angle=-lift*(k>=3?1.08:1.4)
+ const handY=h*.38
+ if(firstPerson||!resident.visible){
+  carry.position.set(.176-.15*lift,-.236+(.17-h*Math.cos(angle*.82))*lift-.04*Math.sin(lift*Math.PI),-.39+(.267-h*Math.sin(-angle*.82))*lift)
+  carry.position.applyQuaternion(camera.quaternion).add(camera.position)
+  carry.quaternion.copy(camera.quaternion)
+  carry.rotateX(-angle*.82);carry.rotateY(-.25*(1-lift))
+  return
+ }
+ const {arm,elbow}=limbs[0]
+ const root=arm.parent
+ const base=new T.Vector3(-.26,seated?1.27:1.136,.315)
+ const lip=new T.Vector3(-.01,1.558,.114)
+ base.lerp(lip.add(new T.Vector3(0,-h*Math.cos(angle),-h*Math.sin(angle))),lift)
+ const target=base.clone().add(new T.Vector3(-.024,handY*Math.cos(angle),handY*Math.sin(angle)))
+ // Solve shoulder and elbow together, keeping the elbow outside the torso.
+ const axis=target.sub(arm.position)
+ const len=axis.length(),upper=elbow.position.length(),lower=.338
+ axis.normalize()
+ const along=(upper*upper+len*len-lower*lower)/(2*len)
+ const bend=new T.Vector3(-.65,-1,0)
+ bend.addScaledVector(axis,-axis.dot(bend)).normalize()
+ const bone=bend.multiplyScalar(Math.sqrt(Math.max(0,upper*upper-along*along))).addScaledVector(axis,along)
+ arm.quaternion.setFromUnitVectors(elbow.position.clone().normalize(),bone.clone().normalize())
+ const local=axis.multiplyScalar(len).sub(bone).normalize().applyQuaternion(arm.quaternion.clone().invert())
+ elbow.quaternion.setFromUnitVectors(new T.Vector3(-1,0,0),local)
+ carry.position.copy(base).add(root.position).multiply(resident.scale).applyQuaternion(resident.quaternion).add(resident.position)
+ carry.quaternion.copy(resident.quaternion)
+ carry.rotateX(angle);carry.rotateY(.36)
+}
 function seatHint(){
+ barHint()
  playCue.hidden=!nearbyTable()
  const seat=seated||nearestSeat()
  seatButton.hidden=!seat
@@ -1237,6 +1489,10 @@ window.onkeydown=e=>{
   else if(e.target===power)return
   else if(e.code==='Space'&&e.target?.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)shoot()}
   else if(e.code==='ArrowLeft'||e.code==='ArrowRight')aim+=e.code==='ArrowLeft'?-.004:.004
+  return
+ }
+ if(e.code==='KeyG'||e.code==='KeyB'||e.code==='KeyR'){
+  if(!e.repeat)(e.code==='KeyG'?useDrink:e.code==='KeyB'?nextDrink:returnDrink)()
   return
  }
  if(e.code==='KeyP'){if(!e.repeat)enterTable();return}
@@ -2090,7 +2346,7 @@ function idleNPC(time){
   walker.add(head)
   accessories(head,walker)
  }
- return {resident,stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
+ return {resident,limbs,stroll,animatedParts,roam,idleNPC,head,walkPose,sitPose,
   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
@@ -2152,6 +2408,7 @@ function movePlayer(dt){
  }
  for(const venue of venues){
   const visible=Math.abs(p.z-venue.z)<85 && (Math.abs(p.x)<6.5||venue.side===Math.sign(p.x)||Math.abs(p.z-venue.z)<26)
+  venue.stock.visible=Math.abs(p.z-venue.z)<18
   venue.front.visible=venue.instances.visible=visible
  }
  const room=venueAt(p.x,p.z),depth=Math.abs(p.x)-5
@@ -2198,6 +2455,7 @@ function frame(){
  const oldX=playerEye.x,oldZ=playerEye.z
  movePlayer(dt)
  updatePlayer(dt,playerEye.x-oldX,playerEye.z-oldZ)
+ drinkPose(dt)
  seatHint()
  updateCrowd(dt,elapsed)
  renderer.render(scene,camera)
