@@ -512,6 +512,118 @@ function clubRoute(x,d){
  if(Math.abs(x)>2.06&&d>23.82)return false
  return true
 }
+const loungeTables=[[1.66,19],[2.18,21.35],[1.52,23.3]]
+function velvetRoute(x,d){
+ if(d<17.15)return clubRoute(x,d)
+ if(Math.abs(x)>3.48||d>27.46)return false
+ if(x< -1.63&&d>18.1&&d<23.7)return false
+ if(d>23.82&&Math.abs(x)>2.14)return false
+ if(d>24.98&&d<26.97&&Math.abs(Math.abs(x)-1.06)<.86)return false
+ return !loungeTables.some(([a,b])=>Math.abs(x-a)<1.07&&Math.abs(d-b)<.65)
+}
+function velvetRoom(group,room){
+ const y=basementY,navy=0x10254a,brass=0xcd9246,red=0xa2133b
+ const {place,finish}=furnitureBatch(group)
+ const round=(x,h,d,w,t,c)=>place(metalMaterial,x,y+h,-d,w,t,w,c)
+ for(const s of [-1,1]){
+  box(s*3.94,y+2,-22.29,.15,4.1,11.42,navy)
+  box(s*3.84,y+3.47,-22.29,.12,1.08,11.4,0x131222)
+  box(s*3.81,y+.11,-22.29,.08,.2,11.4,brass)
+ }
+ for(let i=0;i<9;i++)box(0,y+3.91,-17.25-i*1.25,7.8,.16,.12,0x100d17)
+ for(let i=0;i<12;i++)for(let j=0;j<18;j++){
+  box((i-5.5)*.65,y+.006,-16.95-j*.621,.645,.014,.616,(i+j)%2?0xe6dbca:0xb57a49)
+ }
+ // Fluted brass counter and arched bottle alcoves.
+ box(-2.99,y+.53,-20.9,.73,1.06,5.16,0x632e1c)
+ box(-2.97,y+1.11,-20.9,.97,.12,5.28,0x362232)
+ for(let j=0;j<55;j++)round(-2.6,.54,18.41+j*.092,.046,1.03,brass)
+ for(const h of [.12,1.04])box(-2.56,y+h,-20.9,.04,.034,5.13,0xff982a,true)
+ for(const d of [19.56,22.24]){
+  const arch=part(group,new T.TorusGeometry(.9,.036,8,40,Math.PI),agedBrass,-3.55,y+1.99,-d)
+  arch.rotation.y=Math.PI/2
+  for(let j=0;j<3;j++){
+   const h=1.24+j*.46
+   box(-3.68,y+h,-d,.34,.04,1.82,brass)
+   box(-3.5,y+h,-d,.02,.015,1.8,0xffae52,true)
+   for(let k=0;k<10;k++){
+    const z=d+(k-4.5)*.166,t=.95+.11*((k+j)%3)
+    const c=[0x47280c,0x185135,0x95410e,0x243759][(k+j)%4]
+    round(-3.65,h+.115*t,z,.094,.2*t,c)
+    round(-3.65,h+.25*t,z,.041,.1*t,c)
+    round(-3.65,h+.303*t,z,.045,.023,brass)
+    round(-3.65,h+.104*t,z,.097,.083,k%2?0xffd296:red)
+   }
+  }
+ }
+ panel(-3.47,y+2,-20.9,.74,.55,sign('VELVET','#ffbd62',0)).rotation.y=Math.PI/2
+ function stool(x,d,yaw){
+  round(x,.76,d,.455,.07,brass)
+  round(x,.83,d,.45,.115,red)
+  for(const a of [-1,1])for(const b of [-1,1])round(x+a*.135,.38,d+b*.135,.031,.76,brass)
+  const hoop=part(group,ring,agedBrass,x,y+.28,-d)
+  hoop.scale.setScalar(3.55);hoop.rotation.x=Math.PI/2
+  seats.push({sofa:false,x:5+d,z:room.z+x,top:y+.89,yaw,angle:-.52,range:.93})
+ }
+ for(let i=0;i<6;i++)stool(-2.04,18.91+i*.79,Math.PI)
+ for(const [x,d] of loungeTables){
+  round(x,.035,d,.55,.05,brass);round(x,.54,d,.087,1.06,brass)
+  round(x,1.065,d,.87,.05,brass);round(x,1.1,d,.86,.04,0x21162c)
+  for(const s of [-1,1])stool(x+s*.65,d,s>0?Math.PI:0)
+ }
+ // Three risers follow clubHeight. Chrome poles span the deck to the rig.
+ for(let i=0;i<3;i++){
+  const d=24.1+i*.35
+  box(0,y+.07+i*.14,-(d+27.9)/2,5.15,.14,27.9-d,0x351423)
+  box(0,y+.114+i*.14,-d,5.12,.024,.021,0xff1736,true)
+ }
+ const ruby=new T.MeshBasicMaterial({color:0xff0b29})
+ for(let j=0;j<53;j++)round((j-26)*.136,2.16,27.69,.18,3.54,j%2?0x700f28:0x420821)
+ for(const r of [2.36,2.53]){
+  part(group,new T.TorusGeometry(r,.027,8,64,Math.PI),ruby,0,y+1.34,-27.41)
+  for(const s of [-1,1])box(s*r,y+.88,-27.41,.05,.94,.05,0xff142a,true)
+ }
+ panel(0,y+2.98,-27.34,2.36,.66,sign('VELVET','#ffae69',2))
+ const chrome=new T.MeshPhongMaterial({color:0xdde3f1,envMap:barEnv,reflectivity:.55,shininess:105})
+ for(const s of [-1,1]){
+  const x=s*1.06
+  part(group,rail,chrome,x,y+2.2,-26).scale.set(.052,3.56,.052)
+  round(x,.44,26,.25,.04,brass)
+  for(const d of [19,22,25]){
+   round(x,3.68,d,.25,.32,0x191525)
+   part(group,rail,new T.MeshBasicMaterial({color:d===25?0xff90ae:0xffdaa2}),x,y+3.51,-d).scale.set(.19,.019,.19)
+  }
+ }
+ finish()
+}
+function performVelvet(room,time){
+ if(!room.lower.visible)return
+ for(const {n,x,variant,rest} of room.troupe){
+  const t=time+variant*2.4,angle=.96*time+.52*Math.sin(t*1.57)+variant*Math.PI
+  const actor=n.resident,limb=n.limbs[1],lift=.5+.5*Math.sin(t*2.2)
+  actor.rotation.y=angle
+  actor.position.set(x-.4*Math.cos(angle),basementY+.43,-26+.4*Math.sin(angle))
+  n.idleNPC(t)
+  for(let i=0;i<2;i++){
+   const leg=n.limbs[i],bend=i?.23+.96*lift:.08
+   leg.hip.rotation.x=-bend*.67;leg.knee.rotation.x=bend;leg.ankle.rotation.x=-bend*.33
+   leg.hip.rotation.z=i?.13:-.1-.23*lift
+  }
+  const free=n.limbs[0]
+  free.arm.rotation.z=rest[0]-.84-.74*Math.sin(t*1.58)
+  free.arm.rotation.x=-.43*Math.cos(t*1.34);free.elbow.rotation.x=-.4
+  // Solve shoulder and elbow in local bind space to keep the palm on the pole.
+  const {arm,elbow}=limb,reach=n.reach.clone()
+  const target=arm.parent.worldToLocal(room.lower.localToWorld(new T.Vector3(x,basementY+2.12+.105*lift,-26))).sub(arm.position)
+  const a=elbow.position.length(),b=reach.length(),span=Math.min(target.length(),a+b-.001)
+  const along=(span*span+a*a-b*b)/(2*span)
+  target.normalize()
+  const upper=new T.Vector3(0,0,-1)
+  upper.addScaledVector(target,-upper.dot(target)).normalize().multiplyScalar(Math.sqrt(Math.max(0,a*a-along*along))).addScaledVector(target,along)
+  arm.quaternion.setFromUnitVectors(elbow.position.clone().normalize(),upper.clone().normalize())
+  elbow.quaternion.setFromUnitVectors(reach.normalize(),target.multiplyScalar(span).sub(upper).normalize().applyQuaternion(arm.quaternion.clone().invert()))
+ }
+}
 function buildBasement(room){
  const teal=0x445aff,pink=0xff0759,ink=0x22192f
  const portal=paint(768,200,c=>{
@@ -519,7 +631,7 @@ function buildBasement(room){
   c.strokeStyle=teal;c.lineWidth=8;c.strokeRect(6,6,756,188)
   c.textAlign='center';c.fillStyle='white';c.font='900 81px sans-serif'
   c.fillText('UNDERGROUND',384,99,698)
-  c.fillStyle=teal;c.font='bold 45px sans-serif';c.fillText('↓   B1   •   PARTY   ↓',384,163)
+  c.fillStyle=teal;c.font='bold 45px sans-serif';c.fillText(room.velvet?'↓   B1   •   LIVE STAGE   ↓':'↓   B1   •   PARTY   ↓',384,163)
  })
  panel(2.48,2.765,-8.73,2.25,.56,portal)
  panel(2.46,2.76,-6.24,2.13,.54,portal)
@@ -572,6 +684,8 @@ function buildBasement(room){
   c.fillText('↑  STREET',256,89)
  })
  panel(2.48,y+3.48,-17.02,1.94,.62,exit).rotation.y=Math.PI
+ if(room.velvet)velvetRoom(group,room)
+ else{
  const parquet=panel(0,y+.006,-22.23,7.78,11.2,timber,-Math.PI/2)
  parquet.material=new T.MeshPhongMaterial({map:timber,shininess:35,specular:0x715477})
  parquet.material.color.set(0x492038)
@@ -672,6 +786,7 @@ function buildBasement(room){
      blending:T.AdditiveBlending,depthWrite:false}),0,-1.74,0)
   }
  }
+ }
  flush(group);origin=parent;batches=streetBatches
  room.lower=group
 }
@@ -681,8 +796,8 @@ function fitRoom(i,k,color,logo,side,z){
  const obstacles=[]
  const {place,finish}=furnitureBatch(origin)
  const dye=club?0xc15367:pool?0x378783:0xbd7046
- const underground=i===3
- const venue={underground,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
+ const velvet=i===5,underground=i===3||velvet
+ const venue={underground,velvet,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
  // Local depth increases into the building. Keep collision data beside each fixture.
@@ -1023,9 +1138,9 @@ function stockBar(venue,i){
  const tags=[],uv=[],idx=[]
  cases.add(bodies,caps)
  for(let row=0;row<(venue.club?0:2);row++){
-  box(i===3?-1.23:0,1.42+row*.48,-8.76,i===3?5.04:7.5,.048,.44,0xffbb77,true)
+  box(venue.underground?-1.23:0,1.42+row*.48,-8.76,venue.underground?5.04:7.5,.048,.44,0xffbb77,true)
   for(let j=0;j<22;j++){
-   const n=row*22+j,id=(i+j+row*5)%12,d=drinks[id],x=-3.34+j*(i===3?.21:.31),y=1.444+row*.48
+   const n=row*22+j,id=(i+j+row*5)%12,d=drinks[id],x=-3.34+j*(venue.underground?.21:.31),y=1.444+row*.48
    const s=1.15+id%4*.11,w=.047*s
    temp.position.set(x,y,-8.74);temp.scale.set(s*1.5,s,s*1.5);temp.updateMatrix()
    bodies.setMatrixAt(n,temp.matrix);bodies.setColorAt(n,new T.Color(d[4]))
@@ -1062,7 +1177,9 @@ function stockBar(venue,i){
   serve(12,dir*2.05,y,depth-.36);serve((i+(dir+1)*3)%12,dir*1.82,y,depth)
   serve(13,dir*2.05,y,depth+.36)
  }
- if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,i===3?-3.4+n*.32:(n-7)*.43,1.43,6.78)
+ if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,venue.underground?-3.4+n*.32:(n-7)*.43,1.43,6.78)
+ if(venue.velvet)for(const [x,d] of loungeTables)serve(12,x,basementY+1.12,d)
+ if(venue.velvet)for(let j=0;j<10;j++)serve(j,-2.72,basementY+1.17,18.77+j*.47)
  if(i===3)for(let j=0;j<12;j++)serve(j,-2.92,basementY+1.18,18.98+j*.345)
 }
 // Shared geometry and one short-range light for the nearest booth.
@@ -1143,7 +1260,7 @@ for(let i=0;i<20;i++){
  origin.updateMatrix();scene.add(origin)
  const k=i<2?i+2:i===2?0:i===3?1:i
  const color=k===0?'#ffb933':k===2?'#ff162b':colors[k%6],height=8+(i*7%5)
- box(0,height/2+(i===3?3.23:1),-10.6,8,height,3.2,0x352338)
+ box(0,height/2+(i===3||i===5?3.23:1),-10.6,8,height,3.2,0x352338)
  box(0,0,-2,8,.38,4.8,0x54495b)
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
@@ -1664,6 +1781,10 @@ function updatePlayer(dt,dx,dz){
  // Pull in before the camera crosses a wall, counter, floor or ceiling.
  for(let d=.12;d<=3.12;d+=.1){
   const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
+  if(seated&&seated.top<0){
+   if(Math.abs(z-venueAt(seated.x,seated.z).z)>3.45||x<22||x>32.4||y>basementY+3.8){limit=Math.max(0,d-.12);break}
+   continue
+  }
   if(seated){
    if(Math.abs(x)>13.6||Math.abs(z-venueAt(seated.x,seated.z).z)>3.55||y<.65||y>3.05){limit=Math.max(0,d-.12);break}
    continue
@@ -2669,7 +2790,7 @@ function populateB1(room){
      shader.call(this,program,renderer)
      program.fragmentShader=program.fragmentShader.replace('vec3(0.012,0.044,0.14)','vec3(.012,.009,.016)')
     }
-   }else if(mat.emissive&&mat.map){
+   }else if(kind==='dancer'&&mat.emissive&&mat.map){
     mat.emissiveMap=mat.map
     mat.emissive.set(0xa31038)
    }
@@ -2689,6 +2810,12 @@ function populateB1(room){
   n.resident.rotation.y=yaw
   n.resident.name='B1 '+kind+' '+variant
   troupe.push({n,x,d,yaw,phase,kind,variant,rest:n.limbs.map(l=>l.arm.rotation.z)})
+ }
+ if(room.velvet){
+  add(5,-1.06,26,'performer',1)
+  add(6,1.06,26,'performer',2)
+  room.troupe=troupe
+  return
  }
  add(4,-.44,26.15,'dj',1)
  add(4,.44,26.14,'dj',2)
@@ -2781,6 +2908,7 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  await addHarpy()
  populateB1(venues[3])
+ populateB1(venues[5])
  downloads.clear()
 })
 // Forearm-to-fingertip offsets measured in each mesh's bind pose.
@@ -3010,7 +3138,7 @@ function clearScenery(x,z){
  const depth=Math.abs(x)-5
  const local=room.side*(z-room.z)
  if(depth<-.46)return true
- if(room.underground&&depth>8.55)return clubRoute(local,depth)
+ if(room.underground&&depth>8.55)return room.velvet?velvetRoute(local,depth):clubRoute(local,depth)
  if(depth>8.58||Math.abs(local)>3.52)return false
  return !room.obstacles.some(([l,r,f,b])=>local>l&&local<r&&depth>f&&depth<b)
 }
@@ -3045,8 +3173,10 @@ function movePlayer(dt){
   beam.rotation.z=(i<8?-.184*(i-3.5):-.48*(i-9.5))+.14*Math.sin(elapsed*1.23+i*.47)
  })
  animateB1(basement,elapsed,p)
+ venues[5].lower.visible=room===venues[5]&&depth>0
+ performVelvet(venues[5],elapsed)
  const inside=room&&depth>0
- const title=below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
+ const title=room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  updateVotives(p,elapsed)
@@ -3061,7 +3191,18 @@ function movePlayer(dt){
   activeLight.color.set(stage?0xff3676:0xffd1ad)
   activeLight.intensity=stage?20:8
   downlight.intensity=stage?65+9*Math.sin(elapsed*13.4):0
-  if(stage){
+  if(stage&&room.velvet){
+   activeLight.color.set(0xffdeb5);activeLight.intensity=6
+   signs.forEach((light,j)=>{
+    light.position.set(j<2?24.5+j*3:30.37,basementY+2.75,room.z+[-1.8,1.4,-1.22,1.22][j])
+    light.color.set([0xffab49,0xffedce,0xff4267,0x818cff][j])
+    light.intensity=j<2?13:9+2*Math.sin(elapsed*1.82+j)
+   })
+   downlight.position.set(29,.19,room.z)
+   downlight.target.position.set(31,basementY+.65,room.z+.82*Math.sin(elapsed))
+   downlight.color.set(0xffdfbf);downlight.intensity=28
+   downlight.shadow.needsUpdate=!compact
+  }else if(stage){
    if(boothCam)activeLight.position.set(27,basementY+2.93,room.z)
    signs.forEach((light,j)=>{
     light.position.set(j<2?25.3:28.8,basementY+2.63,room.z+(j%2?1.67:-1.67))
