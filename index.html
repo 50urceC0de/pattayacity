@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>Pattaya City • Soi 6</title>
 <style>
@@ -58,6 +58,31 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 for(const type of ['selectstart','contextmenu','dragstart']){
   document.addEventListener(type,event=>event.preventDefault(),{capture:true})
 }
+// Safari fallback for repeated taps on the play surface. Keep native
+// clicks on buttons, and leave simultaneous joystick/look touches alone.
+let tapStart=null,lastTap=null
+document.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1||e.target.closest?.('button')){
+    tapStart=lastTap=null
+    return
+  }
+  tapStart=e.touches[0]
+},{capture:true,passive:true})
+document.addEventListener('touchcancel',()=>{tapStart=lastTap=null},{capture:true})
+document.addEventListener('touchend',e=>{
+  const start=tapStart,t=e.changedTouches[0]
+  tapStart=null
+  if(!start||e.touches.length||!t||t.identifier!==start.identifier||
+     Math.hypot(t.clientX-start.clientX,t.clientY-start.clientY)>16){
+    lastTap=null
+    return
+  }
+  if(lastTap&&e.timeStamp-lastTap.time<375&&
+     Math.hypot(t.clientX-lastTap.x,t.clientY-lastTap.y)<44&&e.cancelable){
+    e.preventDefault()
+  }
+  lastTap={time:e.timeStamp,x:t.clientX,y:t.clientY}
+},{capture:true,passive:false})
 </script>
 <script>
 (()=>{
