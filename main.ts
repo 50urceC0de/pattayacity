@@ -574,17 +574,15 @@ function buildBasement(room){
  panel(2.48,y+3.48,-17.02,1.94,.62,exit).rotation.y=Math.PI
  const parquet=panel(0,y+.006,-22.23,7.78,11.2,timber,-Math.PI/2)
  parquet.material=new T.MeshPhongMaterial({map:timber,shininess:35,specular:0x715477})
- const dance=panel(.32,y+.018,-21.13,4.5,5.18,danceTexture,-Math.PI/2)
- pulses.push({tile:dance,venue:room})
+ parquet.material.color.set(0x492038)
  for(const s of [-1,1]){
   box(3.94*s,y+2,-22.29,.15,4.1,11.42,ink)
   for(let j=0;j<13;j++){
    const d=17.34+j*.831
    box(s*3.82,y+2,-d,.12,3.99,.21,0x45314b)
-   box(s*3.745,y+2.24,-d,.04,2.64,.045,j%3?teal:pink,true)
-   box(s*2.79,y+3.88,-d,2.28,.035,.048,j%3?teal:pink,true)
+   if(j%3===0)box(s*3.73,y+3.54,-d,.13,.048,.14,0xce125d,true)
   }
-  for(const height of [.09,3.61])box(s*3.69,y+height,-22.25,.056,.038,11.24,pink,true)
+  box(s*3.69,y+.09,-22.25,.056,.038,11.24,pink,true)
   for(let h=0;h<3;h++){
    box(s*2.97,y+.46+h*.91,-25.07,1.06,.9,.94,0x120f1b)
    panel(s*2.97,y+.46+h*.91,-24.588,.87,.87,woofer)
@@ -622,7 +620,12 @@ function buildBasement(room){
   c.fillStyle='#fff';c.font='bold 32px monospace';c.fillText('128',417,260)
  })
  for(const s of [-1,1]){
-  const cx=.69*s
+  const cx=.94*s
+  box(s*1.44,y+1.4,-25.58,.19,.16,.91,0x240f1a)
+  box(s*1.44,y+1.49,-25.58,.035,.02,.91,0xff0026,true)
+  box(s*.675,y+1.53,-25.145,1.35,.025,.031,0xff0535,true)
+  for(let j=0;j<6;j++)for(let k=0;k<4;k++)
+   box(s*(.27+.05*k),y+1.51,-25.82+.061*j,.038,.02,.043,[pink,teal,0xff9317,0x17ffac][k],true)
   box(cx,y+1.512,-25.59,.86,.064,.55,0x080912)
   const jog=part(group,rail,metalMaterial,cx,y+1.558,-25.59)
   jog.scale.set(.325,.036,.325)
@@ -640,31 +643,34 @@ function buildBasement(room){
    for(let k=0;k<4;k++)box(x,y+1.5,-25.34-k*.034,.024,.014,.02,k<3?teal:pink,true)
   }
  }
- const badge=sign('B1',pink,0)
- panel(-1.21,y+2.81,-16.82,2.74,.91,badge).rotation.y=Math.PI
  for(const s of [-1,1]){
-  panel(3.675*s,y+2.96,-20.28,1.74,.79,sign('DJ',pink,2)).rotation.y=-s*Math.PI/2
-  for(let i=0;i<4;i++)box(s*1.79,y+2.48+i*.072,-16.84,.81,.018,.035,teal,true)
+  panel(3.42*s,y+3.14,-20.78,1.2,.81,sign('DJ',pink,2)).rotation.y=-s*2.39
  }
+ box(-.74,y+2.62,-17.02,4.1,.13,.51,0x21101a)
+ box(-.74,y+2.68,-17.29,4.1,.025,.025,0x9c1641,true)
+ for(let i=0;i<13;i++)box(-2.72+i*.33,y+3,-17.22,.035,.65,.035,ink)
+ box(-.74,y+3.32,-17.22,4.1,.045,.05,ink)
  // Side bar.
  box(-3.22,y+.55,-20.88,.86,1.1,4.5,0x573146)
  box(-3.22,y+1.14,-20.88,1,.08,4.64,0xc39268)
  box(-2.773,y+1.02,-20.88,.045,.045,4.5,teal,true)
- for(let i=0;i<3;i++)box(-3.68,y+1.53+i*.52,-20.88,.27,.042,4.51,0xf9ae68,true)
+ for(let i=0;i<3;i++)box(-3.68,y+1.53+i*.52,-20.88,.27,.042,4.51,0x782146,true)
  room.beams=[]
  const haze=paint(64,128,c=>{
   const grad=c.createLinearGradient(0,0,0,128)
-  grad.addColorStop(0,'rgba(255,255,255,.55)');grad.addColorStop(1,'rgba(255,255,255,0)')
+  grad.addColorStop(0,'#fff');grad.addColorStop(.73,'#ddd');grad.addColorStop(1,'#000')
   c.fillStyle=grad;c.fillRect(0,0,64,128)
  })
  for(let i=0;i<12;i++){
-  const tone=i%3===1?pink:teal
+  const tone=i<8?0x485fff:0xff104f
   const pivot=new T.Group()
-  pivot.position.set((i%6-2.5)*1.21,y+3.74,i<6?-24.12:-17.36)
+  pivot.position.set(i<8?(i-3.5)*.91:(i-9.5)*2.12,y+3.97,i<8?-21.28:-19.53)
   group.add(pivot);room.beams.push(pivot)
-  part(pivot,rail,metalMaterial,0,.06,0).scale.set(.31,.35,.31)
-  part(pivot,rail,new T.MeshBasicMaterial({color:tone}),0,-.121,0).scale.set(.27,.02,.27)
-  part(pivot,new T.CylinderGeometry(.035,.185,5.48,14,1,true),new T.MeshBasicMaterial({color:tone,map:haze,transparent:true,opacity:.78,blending:T.AdditiveBlending,depthWrite:false}),0,-2.87,0)
+  for(const r of [.035,.078,.166]){
+   part(pivot,new T.CylinderGeometry(r,r*1.55,3.48,12,1,true),
+    new T.MeshBasicMaterial({color:tone,map:haze,transparent:true,opacity:r<.04?.54:r<.1?.2:.064,
+     blending:T.AdditiveBlending,depthWrite:false}),0,-1.74,0)
+  }
  }
  flush(group);origin=parent;batches=streetBatches
  room.lower=group
@@ -2630,7 +2636,7 @@ function danceGeometry(g){
  const {position:p,uv}=g.attributes,grid=new Map(),ids=new Uint32Array(p.count)
  const idx=[]
  for(let i=0;i<p.count;i++){
-  const step=p.getY(i)>1.48?.012:.024
+  const step=p.getY(i)>1.48?.018:.034
   const cell=Math.round(p.getX(i)/step)+128*Math.round(p.getZ(i)/step)+16384*Math.round(p.getY(i)/step)
   let j=grid.get(cell)
   if(j===undefined){grid.set(cell,i);j=i}
@@ -2656,6 +2662,17 @@ function populateB1(room){
    mat.onBeforeCompile=m.material.onBeforeCompile
    mat.customProgramCacheKey=m.material.customProgramCacheKey
    if(!/body|eye|kai|lin|hair/i.test(m.name))mat.color.multiply(new T.Color(palette[variant%6]))
+   if(kind==='dj'){
+    const shader=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+    mat.customProgramCacheKey=()=>key+'-b1-shirt'
+    mat.onBeforeCompile=function(program,renderer){
+     shader.call(this,program,renderer)
+     program.fragmentShader=program.fragmentShader.replace('vec3(0.012,0.044,0.14)','vec3(.012,.009,.016)')
+    }
+   }else if(mat.emissive&&mat.map){
+    mat.emissiveMap=mat.map
+    mat.emissive.set(0xa31038)
+   }
    const mesh=new T.SkinnedMesh(m.geometry,mat)
    mesh.name=m.name;mesh.frustumCulled=false
    mesh.userData.detail=m.geometry
@@ -2667,21 +2684,22 @@ function populateB1(room){
   room.lower.add(n.resident)
   n.resident.position.set(x,basementY+(kind==='dj'?.428:.023),-d)
   const phase=variant*2.39996
-  n.resident.scale.multiplyScalar(.98+.063*Math.sin(phase))
+  n.resident.scale.multiplyScalar(kind==='dj'?(variant===1?.94:1):.98+.063*Math.sin(phase))
   const yaw=kind==='dj'?0:Math.PI+.52*Math.cos(phase)
   n.resident.rotation.y=yaw
   n.resident.name='B1 '+kind+' '+variant
   troupe.push({n,x,d,yaw,phase,kind,variant,rest:n.limbs.map(l=>l.arm.rotation.z)})
  }
- add(4,-.67,26.23,'dj',1)
- add(5,.67,26.23,'dj',2)
- const models=[5,4,6,3,4,2,5,6,4,5,3,6,2]
- const columns=compact?[-1.39,-.61,.61,1.43,2.33]:[-1.48,-.64,.62,1.43,2.23,3.02]
- const rows=compact?5:7
+ add(4,-.44,26.15,'dj',1)
+ add(4,.44,26.14,'dj',2)
+ const models=[5,4,6,3,4,5,6,4,5,2,6,4,5]
+ const columns=compact?[-2.06,-1.33,-.6,.13,.86,1.59,2.32,3.05]:[-2.13,-1.53,-.93,-.33,.27,.87,1.47,2.07,2.67,3.27]
+ const rows=compact?7:9
  for(let j=0;j<rows;j++)for(let k=0;k<columns.length;k++){
   const i=j*columns.length+k
-  const d=18.38+j*(5.05/(rows-1))+.11*Math.sin(i*2.47)
-  add(models[(i+3*j)%models.length],columns[k]+.085*Math.cos(i*1.84),d,'dancer',i+3)
+  const d=17.87+j*(5.98/(rows-1))+.11*Math.sin(i*2.47)
+  if(!j&&columns[k]>1.4)continue
+  add(models[(i+4*j)%models.length],columns[k]-(k===0?.17:0)+.085*Math.cos(i*1.84),d,'dancer',i+3)
  }
  room.troupe=troupe
 }
@@ -2698,9 +2716,9 @@ function animateB1(room,time,p){
   const gap=Math.hypot(p.x-5-d,p.z-room.z-x)
   for(const piece of actor.children)if(piece.isSkinnedMesh)
    piece.geometry=!boothCam&&gap<1.65?piece.userData.detail:piece.userData.far
-  const shift=dj?0:Math.sign(x)*.29*(1-T.MathUtils.smoothstep(gap,.18,.7))
+  const shift=dj||boothCam?0:Math.sign(room.z+x-p.z)*.43*(1-T.MathUtils.smoothstep(gap,.18,.7))
   actor.position.x=x+shift
-  if(!dj&&Math.hypot(p.x-5-d,p.z-room.z-actor.position.x)<.36){actor.visible=false;continue}
+  if(!boothCam&&!dj&&Math.hypot(p.x-5-d,p.z-room.z-actor.position.x)<.36){actor.visible=false;continue}
   actor.rotation.y=yaw+.17*sway
   root.position.set(.033*sway,-(dj?.016:.044)*bounce,0)
   root.rotation.z=.042*sway
@@ -2736,10 +2754,10 @@ function updateBooth(moving){
  if(!boothCam)return
  player.resident.visible=false
  carry.visible=false
- const fov=Math.max(70,2*Math.atan(.69/camera.aspect)*180/Math.PI)
+ const fov=Math.max(52,2*Math.atan(.73/camera.aspect)*180/Math.PI)
  if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
- camera.position.set(32.69,basementY+2.49,room.z)
- camera.rotation.set(-.285,Math.PI/2,0,'YXZ')
+ camera.position.set(32.77,basementY+2.55,room.z)
+ camera.rotation.set(-.23,Math.PI/2,0,'YXZ')
 }
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
  progress(92,'Preparing characters · '+quality)
@@ -3023,8 +3041,8 @@ function movePlayer(dt){
  const basement=venues[3]
  basement.lower.visible=room===basement&&depth>0
  if(basement.lower.visible)basement.beams.forEach((beam,i)=>{
-  beam.rotation.x=(i<6?-1:1)*(.61+.27*Math.sin(elapsed*1.12+i*.75))
-  beam.rotation.z=.135*(i%6-2.5)+.21*Math.sin(elapsed*1.33+i*.53)
+  beam.rotation.x=.11+.16*Math.sin(elapsed*.87+i*.73)
+  beam.rotation.z=(i<8?-.184*(i-3.5):-.48*(i-9.5))+.14*Math.sin(elapsed*1.23+i*.47)
  })
  animateB1(basement,elapsed,p)
  const inside=room&&depth>0
@@ -3044,6 +3062,12 @@ function movePlayer(dt){
   activeLight.intensity=stage?20:8
   downlight.intensity=stage?65+9*Math.sin(elapsed*13.4):0
   if(stage){
+   if(boothCam)activeLight.position.set(27,basementY+2.93,room.z)
+   signs.forEach((light,j)=>{
+    light.position.set(j<2?25.3:28.8,basementY+2.63,room.z+(j%2?1.67:-1.67))
+    light.color.set([0xff0041,0xff1749,0xff0632,0x654aff][j])
+    light.intensity=18+4*Math.sin(elapsed*6.7+j)
+   })
    downlight.position.set(29.9,.22,room.z)
    downlight.target.position.set(27.6+1.6*Math.sin(elapsed),basementY,room.z+2.2*Math.sin(elapsed*1.3))
    downlight.color.set(0xff145a)
