@@ -23,6 +23,40 @@ import profile18 from './assets/1833b47f-55f8-4866-94d8-3d250a6efa9e/d24e24be-0b
 import * as T from 'three'
 import {gold,led,stone} from './details'
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.045,155)
+{
+// A renderer crash can restore the tab without firing pagehide.
+const key='street.pendingStart.v1'
+const safe=new URLSearchParams(location.search).get('safe')==='1'
+const stage=document.querySelector('#stage'),retry=document.querySelector('#retry')
+let previous
+try{previous=JSON.parse(sessionStorage.getItem(key))}catch{}
+function clearStart(){try{sessionStorage.removeItem(key)}catch{}}
+function offerSafe(message){
+ stage.textContent=message
+ retry.hidden=false
+ retry.textContent='Start safe mode'
+ retry.onclick=()=>{
+  clearStart()
+  const url=new URL(location.href)
+  url.searchParams.set('safe','1')
+  location.replace(url.href)
+ }
+}
+if(previous&&Date.now()-previous.time<180000&&(!safe||previous.safe)){
+ offerSafe('Previous session interrupted. Loading paused.')
+ throw new Error('Startup paused after interruption')
+}else{
+ try{sessionStorage.setItem(key,JSON.stringify({time:Date.now(),safe}))}catch{}
+ addEventListener('pagehide',clearStart,{once:true})
+ const observer=new MutationObserver(()=>{
+  if(!document.querySelector('#loading')){
+   observer.disconnect()
+   setTimeout(clearStart,60000)
+  }
+ })
+ observer.observe(document.body,{childList:true,subtree:true})
+}
+}
 const safeMode=new URLSearchParams(location.search).get('safe')==='1'
 const compact=safeMode||matchMedia('(pointer: coarse)').matches
 function makeRenderer(){
@@ -38,11 +72,10 @@ renderer.domElement.addEventListener('webglcontextlost',event=>{
  renderer.setAnimationLoop(null)
  const url=new URL(location.href)
  url.searchParams.set('safe','1')
- if(!safeMode){location.replace(url.href);return}
  const retry=document.createElement('button')
- retry.textContent='Graphics interrupted · Reload street'
+ retry.textContent='Graphics interrupted · Open safe mode'
  retry.style.cssText='position:fixed;top:40%;left:15%;width:70%;padding:20px;z-index:2147483647;pointer-events:auto'
- retry.onclick=()=>location.reload()
+ retry.onclick=()=>location.replace(url.href)
  document.body.append(retry)
 })
 const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
