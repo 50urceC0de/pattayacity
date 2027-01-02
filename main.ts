@@ -1781,7 +1781,7 @@ function fitRoom(i,k,color,logo,side,z){
  const {place,finish}=furnitureBatch(origin)
  const dye=club?0xc15367:pool?0x378783:0xbd7046
  const casino=i===7,velvet=i===5,underground=i===3||velvet||casino
- const rearPassage=underground||i===19||i===1||i===4||i===6
+ const rearPassage=underground||i===19||i===1||i===4||i===6||i===8
  const venue={rearPassage,casino,underground,velvet,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
@@ -1800,7 +1800,10 @@ function fitRoom(i,k,color,logo,side,z){
  if(rearPassage){
   box(-1.31,1.66,-9.02,5.38,3.32,.2,0x493953)
   box(3.79,1.66,-9.02,.42,3.32,.2,0x493953)
-  if(i===4)buildMoon(venue,solid)
+  if(i===8){
+   panel(2.49,2.61,-6.41,2.23,.56,sign('ROYAL SPA ↑','#ffdb94',2))
+   panel(0,2.57,.19,2.46,.58,sign('LUX SPA ↑','#ffdb94',2))
+  }else if(i===4)buildMoon(venue,solid)
   else if(i===6)buildTide(venue,solid)
   else if(i===1)buildPalm(venue,solid)
   else if(underground)buildBasement(venue)
@@ -1867,7 +1870,7 @@ function fitRoom(i,k,color,logo,side,z){
   fixture(center,.58,7.12,7.4-cut,1.16,.78,0x573146)
   box(center,1.38,-7.12,7.57-cut,.1,.98,0xb49783)
   box(center,1.27,-6.71,7.42-cut,.042,.04,color,true)
-  const stools=i===4?[-3,-2]:rearPassage?[-3.26,-2.62,-1.98,-1.34,-.7,.72]:pool?[-3,-2,2,3]:[-3,-2,-1,1,2,3]
+  const stools=i===4||i===8?[-3,-2]:rearPassage?[-3.26,-2.62,-1.98,-1.34,-.7,.72]:pool?[-3,-2,2,3]:[-3,-2,-1,1,2,3]
   for(const j of stools){
    solid(j,5.96,.56,.57)
    shadow(j,level+.012,-5.96,.94,.82,.72)
@@ -2274,14 +2277,15 @@ for(let i=0;i<20;i++){
  origin.updateMatrix();scene.add(origin)
  const k=i<2?i+2:i===2?0:i===3?1:i
  const color=k===0?'#ffb933':k===2?'#ff162b':colors[k%6],height=8+(i*7%5)
- if(i!==6&&i!==4&&i!==1&&k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
+ if(i!==8&&i!==6&&i!==4&&i!==1&&k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
  box(0,0,-2,8,.38,4.8,0x54495b)
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
  const lip=k===1?2.05:.24+(k%4)*.28
  box(0,3.3,(lip-4)/2,8,.26,4+lip,0x494057)
  box(0,3.3,lip+.01,8,.08,.06,color,true)
- box(0,(height+3.43)/2,-2,7.98,height-3.43,4,[0x635373,0x655466,0x47455c][i%3])
+ if(i===8){box(0,(height+7.1)/2,-5.9,7.98,height-7.1,11.97,0x51435a);box(0,5.27,-.01,7.98,3.68,.14,0x655466)}
+ else box(0,(height+3.43)/2,-2,7.98,height-3.43,4,[0x635373,0x655466,0x47455c][i%3])
  for(let x=-3;x<4;x+=2){
   box(x,7.32,.02,1.53,1.66,.09,0x211931)
   box(x,7.32,.08,1.34,1.49,.04,(i+x)%4?0x243046:0xffb864,true)
@@ -2709,7 +2713,286 @@ function setWrap(on){
  robe=on
  spaBody.material=on?spaSuit:streetSuit
 }
+// LUX fits above its original snooker room. +x runs across the staircase,
+// +d points towards the rear of the shop. The beach begins beyond d=12.36.
+const lux=new T.Group(),luxRooms=[],luxStaff=[]
+const luxZ=venues[8].z
+lux.position.set(-5,0,luxZ);lux.rotation.y=-Math.PI/2
+scene.add(lux)
+const luxWorld=(x,h,d)=>new T.Vector3(-5-d,spaY+h,luxZ+x)
+const atLux=()=>venueAt(playerEye.x,playerEye.z)===venues[8]&&(playerEye.x< -13.55||playerEye.y>4.95)
+const luxUp=()=>atLux()&&playerEye.y>4.95&&playerEye.x> -15.65
+function luxHeight(x,d){
+ if(d>=10.65)return 1.19+2.65*T.MathUtils.clamp((x+2.04)/4.08,0,1)
+ if(playerEye.y>4.95)return spaY
+ return .19+T.MathUtils.clamp((d-9)/1.65,0,1)
+}
+function luxWalk(x,d){
+ const a=Math.abs(x)
+ if(a>3.59||d>11.91||d<.4)return false
+ if(d>=10.65){
+  if(d<10.94&&a<2.27)return false
+  return true
+ }
+ if(playerEye.y<=4.95)return x< -1.73&&x> -3.22
+ if(d>10.4)return x>2.27
+ if(d>=8.31)return x> -1.46&&!(x>2.32&&d<9.65)&&!(x>1.34&&x<2.26&&d<9.39)
+ if(d<2.16)return !(x< -2.21||x>2.58||a<.78&&d<.88)
+ if(a<.68)return true
+ const suite=luxRooms.find(r=>r.side*x>0&&Math.abs(d-r.d)<.8)
+ if(!suite||a<1.24&&Math.abs(d-suite.d)>.35)return false
+ if(a>1.47&&a<3.51&&d<suite.d+.31)return false
+ return !(a>2.31&&d>suite.d+.3)
+}
+function makeLux(){
+ const Y=spaY,tex=(name,u=1,v=1)=>photo('./assets/lux/'+name+'.webp',u,v)
+ const plank=tex('wood'),wall=tex('stone',3,2),silk=photo('./assets/spa/silk.webp',2,1)
+ const wood=new T.MeshPhongMaterial({map:plank,shininess:42})
+ const marble=new T.MeshPhongMaterial({map:wall,specular:0xa89984,shininess:59})
+ const gold=new T.MeshPhongMaterial({color:0xe0ae60,envMap:barEnv,reflectivity:.28})
+ const jade=new T.MeshPhongMaterial({color:0x104435})
+ const linen=new T.MeshStandardMaterial({color:0xffefd3,roughness:.9})
+ const lamp=new T.MeshBasicMaterial({color:0xffdea5})
+ const fret=new T.MeshBasicMaterial({map:tex('carving')})
+ const weave=new T.MeshPhongMaterial({map:silk})
+ const batches=new Map()
+ function put(m,x,h,d,w,b,l,shape=cube,angle=0){
+  if(!batches.has(m))batches.set(m,new Map())
+  const shapes=batches.get(m)
+  if(!shapes.has(shape))shapes.set(shape,[])
+  const o=new T.Object3D()
+  o.position.set(x,Y+h,d);o.rotation.y=angle;o.scale.set(w,b,l);o.updateMatrix()
+  shapes.get(shape).push(o.matrix)
+ }
+ function plaque(x,h,d,w,b,map,r=0){
+  const m=part(lux,quad,new T.MeshBasicMaterial({map}),x,Y+h,d)
+  m.scale.set(w,b,1);m.rotation.y=r
+ }
+ function label(name){
+  return paint(512,132,c=>{
+   c.fillStyle='#103d33';c.fillRect(0,0,512,132);c.fillStyle='#ffdc95'
+   c.textAlign='center';c.font='bold 74px Georgia';c.fillText(name,256,92,483)
+  })
+ }
+ // Two flights with a level corner and a continuous top landing.
+ put(marble,-2.45,.09-Y,8.88,2.19,.2,.44)
+ for(let i=0;i<6;i++){
+  const h=.19+(i+1)/6,d=9+(i+.5)*.275
+  put(marble,-2.45,h-Y-.1,d,2.18,.2,.276)
+  put(lamp,-2.45,h-Y-.051,d-.14,2.06,.022,.012)
+ }
+ put(marble,-2.94,1.09-Y,11.4,1.8,.2,1.54)
+ for(let i=0;i<16;i++){
+  const h=1.19+(i+1)*2.65/16,x=-2.04+(i+.5)*.255
+  put(marble,x,h-Y-.1,11.4,.256,.2,1.54)
+  put(lamp,x-.13,h-Y-.046,11.4,.012,.022,1.48)
+  put(gold,x,h-Y+.43,10.73,.029,.87,.029,rail)
+ }
+ const railTop=part(lux,rail,gold,0,3.44,10.73)
+ railTop.scale.set(.056,4.9,.056);railTop.rotation.z=-Math.atan2(4.08,2.65)
+ put(marble,2.96,-.1,11.4,1.86,.2,1.54)
+ put(wood,0,-.35,12.22,8,7.57,.12)
+ put(wood,0,-1.98,10.58,2.76,3.65,.12)
+ put(marble,0,-.11,5.34,7.95,.22,10.63)
+ put(marble,0,3.19,6.12,8,.18,12.2)
+ put(wood,0,1.54,.11,8,3.13,.13)
+ for(const s of [-1,1]){
+  put(wood,s*3.91,-.35,6.15,.14,7.48,12.18)
+  put(lamp,s*3.79,3.02,6.12,.04,.052,12)
+  put(gold,s*.72,.004,5.27,.025,.007,9.84)
+ }
+ plaque(2.94,2.13,10.69,1.35,.34,label('EXIT ↓'))
+ plaque(-2.47,2.65-Y,12.13,1.62,.41,label('SPA →'),Math.PI)
+ // Reception and tea lounge.
+ plaque(-2.44,1.64,8.385,2.64,2.89,tex('lotus'))
+ const onyx=new T.MeshBasicMaterial({map:photo('./assets/moon/onyx.webp',2,1)})
+ put(onyx,-2.6,.54,9.89,1.95,1.06,.64,rounded)
+ put(marble,-2.6,1.09,9.89,2.04,.095,.73,rounded)
+ put(gold,-2.6,.074,9.89,2,.093,.68,rounded)
+ put(jade,-2.1,1.29,9.87,.42,.28,.06)
+ put(linen,3.15,.26,8.98,1.28,.53,1.29,rounded)
+ put(linen,3.65,.71,8.98,.27,.9,1.37,rounded)
+ put(jade,3.41,.75,8.77,.19,.46,.49,rounded)
+ put(wood,1.81,.235,8.88,.83,.46,.75,rail)
+ put(gold,1.81,.47,8.88,.59,.022,.49,rail)
+ for(const x of [1.69,1.93])put(linen,x,.54,8.88,.12,.12,.12,rail)
+ put(fret,2.43,1.57,8.358,2.76,3.03,.045)
+ put(fret,0,2.87,8.34,2.13,.48,.14)
+ for(const s of [-1,1])for(let i=0;i<9;i++){
+  const a=(i+.5)*Math.PI/18
+  put(fret,s*.97*Math.sin(a),2.08+.62*Math.cos(a),8.34,.22,.46,.14)
+  put(gold,s*.92*Math.sin(a),1.864+.62*Math.cos(a),8.416,.18,.038,.03)
+ }
+ const petal=new T.SphereGeometry(1,12,8)
+ for(const [x,d,h] of [[.34,9.41,2.52],[1.02,9.54,2.72],[.69,9,2.81]]){
+  put(gold,x,(3.12+h)/2,d,.018,3.12-h,.018,rail)
+  for(let j=0;j<8;j++){
+   const a=j*Math.PI/4
+   put(lamp,x+.144*Math.sin(a),h,d+.144*Math.cos(a),.081,.18,.056,petal,a)
+  }
+ }
+ for(const x of [-1.08,1.11]){
+  put(gold,x,.26,8.73,.32,.51,.32,rail)
+  for(let j=0;j<8;j++)put(jade,x+.115*Math.cos(j),.68+.15*Math.sin(j),8.73+.108*Math.sin(j),.057,.36,.074,petal,j)
+ }
+ // Three pairs of private rooms with sliding teak doors.
+ for(let j=0;j<3;j++)for(const side of [-1,1]){
+  const d=7.28-j*2.04,id=201+luxRooms.length
+  put(wood,side*2.38,1.54,d+1.02,3.04,3.12,.1)
+  for(const a of [-1,1])put(wood,side*.95,1.52,d+.8*a,.13,3.08,.46)
+  put(wood,side*.95,2.71,d,.13,.8,1.2)
+  const door=part(lux,cube,wood,side*.95,Y+1.16,d)
+  door.scale.set(.091,2.32,1.16)
+  luxRooms.push({id,side,d,door})
+  plaque(side*.874,1.62,d+.787,.38,.164,label(String(id)),-side*Math.PI/2)
+  put(lamp,side*.86,2,d+.79,.09,.3,.12,rail)
+  put(lamp,side*2.41,2.96,d+.94,2.9,.032,.045)
+  put(fret,side*3.81,1.64,d,.048,1.92,1.66)
+  put(wood,side*2.51,.37,d-.32,1.99,.72,.81,rounded)
+  put(linen,side*2.51,.795,d-.32,2.04,.166,.86,rounded)
+  put(weave,side*2.05,.887,d-.32,.49,.029,.864)
+  put(linen,side*3.24,.934,d-.32,.32,.101,.58,rounded)
+  put(gold,side*2.49,.078,d-.32,2.02,.04,.85)
+ }
+ // Wash and sauna area at the far end.
+ for(const s of [-1,1]){
+  put(wood,s*2.38,1.55,2.18,3.02,3.1,.095)
+  put(lamp,s*2.38,2.85,1.93,2.8,.034,.034)
+ }
+ plaque(0,2.55,2.23,1.64,.43,label('BATH • SAUNA'))
+ put(wood,0,2.56,2.18,1.83,1.02,.07)
+ for(let j=0;j<10;j++)put(wood,3.31,.47, .36+j*.172,.92,.12,.159)
+ put(wood,3.31,.23,1.14,.81,.44,1.67)
+ for(let j=0;j<12;j++)put(gold,3.83,1.4,.31+j*.155,.04,2.52,.027)
+ put(marble,-3,.08,1.13,1.18,.16,1.69,rounded)
+ for(const s of [-1,1]){
+  put(marble,-3+s*.55,.36,1.13,.12,.65,1.77,rounded)
+  put(marble,-3,.36,1.13+s*.81,1.18,.65,.14,rounded)
+  put(gold,-3+s*.55,.679,1.13,.095,.018,1.68)
+ }
+ put(gold,-3.4,.89,.41,.051,.52,.051,rail)
+ put(gold,-3.4,1.14,.55,.05,.05,.32)
+ plaque(-2.77,1.93,.206,1.18,.28,label('SOAK'))
+ plaque(2.77,1.93,.206,1.18,.28,label('SAUNA'))
+ put(new T.MeshPhongMaterial({color:0x4fa6a6,shininess:90,transparent:true,opacity:.76}),-3,.65,1.13,1.04,.018,1.55,rounded)
+ for(const s of [-1,1])put(new T.MeshPhongMaterial({color:0xa5dddb,transparent:true,opacity:.29}),s*.78,1.24,.66,.03,2.47,1.05)
+ put(gold,0,2.38,.69,.41,.055,.41,rail)
+ lux.rain=new T.InstancedMesh(rail,new T.MeshBasicMaterial({color:0xafdcff,transparent:true,opacity:.49}),48)
+ lux.rain.frustumCulled=false;lux.rain.visible=false;lux.add(lux.rain)
+ for(const [m,shapes] of batches)for(const [shape,matrices] of shapes){
+  const mesh=new T.InstancedMesh(shape,m,matrices.length)
+  matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix))
+  mesh.receiveShadow=true;lux.add(mesh)
+ }
+ lux.updateMatrixWorld(true)
+}
+makeLux()
+function luxPeople(){
+ for(let i=0;i<7;i++){
+  const parts=spaStaff[0].resident.children.filter(o=>o.isSkinnedMesh).map(o=>{
+   const m=o.material.clone()
+   if(o.name==='lin'){
+    m.customProgramCacheKey=()=>'lux-emerald'
+    m.onBeforeCompile=shader=>{
+     o.material.onBeforeCompile(shader)
+     shader.fragmentShader=shader.fragmentShader.replace('vec3(.18,.235,.116)','vec3(.012,.16,.104)').replace('vec3(.092,.114,.074)','vec3(.009,.065,.038)')
+    }
+   }
+   if(/hair/i.test(o.name))m.color.set([0x241517,0x37211b,0x171619,0x684237][i%4])
+   const mesh=new T.SkinnedMesh(o.geometry,m)
+   mesh.name=o.name;mesh.frustumCulled=false
+   return mesh
+  })
+  const n=pedestrian(parts,false,true,false,kit[1])
+  lux.add(n.resident);luxStaff.push(n)
+  const r=luxRooms[i-1]
+  if(r){
+   r.staff=n
+   n.resident.position.set(r.side*2.76,spaY,r.d+.49)
+   n.resident.rotation.y=Math.PI
+  }else n.resident.position.set(-2.61,spaY,9.16)
+  n.walkPose(0,0)
+ }
+}
+let luxGuide='Rooms 201–206 • Bath at far end'
+function luxHint(){
+ const x=playerEye.z-luxZ,d=-5-playerEye.x
+ spaChoice=null
+ if(luxUp()&&!held&&!jumpHeight&&!jumpSpeed){
+  let a
+  if(d>8.31){
+   if(x<-.49)a={type:'desk',label:'LUX • Treatment guide'}
+   if(x>1.26)a={type:'lounge',label:'Sit in lounge'}
+  }else if(d<2.16){
+   a=x< -1.05?{type:'bath',label:'Soaking tub'}:x>1.05?{type:'sauna',label:'Sauna'}:{type:'shower',label:'Rain shower'}
+  }else{
+   const room=luxRooms.find(r=>r.side*x>1.12&&Math.abs(d-r.d)<.83)
+   if(room)a={type:'private',label:'LUX • Suite '+room.id,room}
+  }
+  if(a)spaChoice={...a,lux:true,x,z:d}
+ }
+ spaButton.hidden=!spaChoice||!spaMenu.hidden
+ if(spaChoice)spaButton.textContent=spaChoice.label+(compact?'':' [E]')
+}
+function tickLux(){
+ const x=playerEye.z-luxZ,d=-5-playerEye.x,Y=spaY
+ const a=session?.lux?session:null
+ venueLabel.textContent='LUX  /  '+(held?'Return drink to use spa':a?a.name:luxUp()?luxGuide:'Royal Spa ↑')
+ reflection.visible=false
+ activeLight.position.set(playerEye.x,playerEye.y+.72,playerEye.z)
+ activeLight.color.set(0xffe2b0);activeLight.intensity=4
+ downlight.intensity=0
+ signs.forEach((l,i)=>{
+  l.position.copy(luxWorld([-2,1.73,0,0][i],2.63,[9.43,9.38,6.21,1.62][i]))
+  l.color.set(0xffcd88);l.intensity=8
+ })
+ for(const r of luxRooms){
+  const near=Math.abs(d-r.d)<.96&&x*r.side>.08
+  r.door.position.z=r.d+(!a&&near?1.05:0)
+  r.staff.resident.visible=a?a.room===r:near
+  if(!a)r.staff.walkPose(0,0)
+ }
+ luxStaff.forEach((n,i)=>{if(n.resident.visible)n.idleNPC(elapsed+i)})
+ lux.rain.visible=a?.type==='shower'
+ if(!a)return
+ const t=elapsed-a.start,actor=player.resident
+ actor.visible=true;player.footShadow.visible=false;player.walkPose(0,0)
+ function shot(x,h,d,u,v,w){camera.position.copy(luxWorld(x,h,d));camera.lookAt(luxWorld(u,v,w))}
+ if(a.room){
+  const {side:s,d:z,staff:n}=a.room
+  actor.position.set(s*1.65,Y+1.025,z-.32)
+  actor.rotation.set(Math.PI/2,s*Math.PI/2,0,'YXZ')
+  const leg=a.name.includes('Leg'),head=a.name.includes('Head')
+  const along=leg?.59:head?1.47:1.14
+  n.resident.position.set(s*(1.65+along),Y,z+.34)
+  n.resident.rotation.set(0,Math.PI,0)
+  const rate=a.name.includes('Oil')?1.5:a.name.includes('Aroma')?1.12:2.85
+  for(let i=0;i<2;i++){
+   const press=Math.sin(t*rate+i*1.78)
+   spaReach(n,i,actor.localToWorld(new T.Vector3((i?1:-1)*.105,along+.12*press,-.13-.03*press)))
+  }
+  shot(s*1.13,2.09,z+.76,s*2.69,1.16,z-.19)
+ }else if(a.type==='shower'){
+  actor.position.set(0,Y+.02,.69);actor.rotation.set(0,0,0)
+  for(const l of player.limbs){l.arm.rotation.x=-1.55+.16*Math.sin(2*t);l.elbow.rotation.x=-1.25}
+  for(let i=0;i<48;i++){
+   temp.position.set(.18*Math.cos(i*17),Y+2.31-(t*3.3+i*.345)%2.25,.69+.18*Math.sin(i*9))
+   temp.scale.set(.006,.125,.006);temp.updateMatrix();lux.rain.setMatrixAt(i,temp.matrix)
+  }
+  lux.rain.instanceMatrix.needsUpdate=true
+  shot(0,1.53,2.54,0,1,.68)
+ }else{
+  player.sitPose()
+  const bath=a.type==='bath',wait=a.type==='lounge'
+  actor.position.set(bath?-3.18:3.18,Y+(bath?-.58:-.39),wait?9.12:1.13)
+  actor.rotation.set(0,bath?Math.PI/2:-Math.PI/2,0)
+  if(wait)shot(.64,1.61,10.21,3,.97,9.12)
+  else shot(bath?-1.18:1.09,1.78,1.94,bath?-3:3,.84,1.09)
+ }
+}
+
 function spaHint(){
+ if(atLux()){luxHint();return}
  const p=spaPoint(playerEye)
  if(!inSpa(playerEye.x,playerEye.z)||p.z<16||held||jumpHeight||jumpSpeed){spaChoice=null;spaButton.hidden=true;return}
  let best=Infinity
@@ -2736,6 +3019,7 @@ function endSpa(){
  player.resident.rotation.set(0,angle,0)
  playerEye.copy(saved);camera.rotation.copy(session.view)
  if(wet)setWrap(wasDressed)
+ if(session.lux)lux.rain.visible=false
  session=null
  herbalBall.visible=false
  for(const w of spaMist)w.visible=false
@@ -2751,19 +3035,22 @@ function spaUse(){
  if(!a)return
  if(a.type==='lock'){lockSide=lockSide?0:Math.sign(a.x);spaHint();return}
  if(a.type==='change'){setWrap(!robe);spaHint();return}
- const options=a.type==='desk'?['Thai • right mats','Foot • left chairs','Oil • private suites','Bath & sauna • suites']:
+ const options=a.lux&&a.type==='desk'?['Traditional Thai • 201–206','Oil & aroma • 201–206','Head & legs • 201–206','Bath, shower & sauna • far end']:
+  a.lux&&a.type==='private'?['Traditional Thai','Oil massage','Aromatherapy','Head & shoulders','Leg massage']:
+  a.type==='desk'?['Thai • right mats','Foot • left chairs','Oil • private suites','Bath & sauna • suites']:
   a.type==='private'?['Oil massage','Aromatherapy','Herbal compress','Head & shoulders']:
   a.type==='thai'?['Traditional Thai','Back & shoulders','Leg massage']:a.type==='foot'?['Foot massage','Reflexology']:null
  release()
  if(document.pointerLockElement===canvas)document.exitPointerLock()
  if(!options){beginSpa(a,a.label);return}
- spaTitle.textContent=a.type==='desk'?'BAAN MALI  •  Treatment guide':a.label
+ spaTitle.textContent=a.lux?a.label:a.type==='desk'?'BAAN MALI  •  Treatment guide':a.label
  spaButton.hidden=true;spaMenu.hidden=false
  spaOptions.forEach((b,i)=>{
   b.hidden=i>=options.length;b.textContent=options[i]||''
   b.onclick=()=>{
    spaMenu.hidden=true
-   if(a.type==='desk')spaGuide=options[i]
+   if(a.lux&&a.type==='desk')luxGuide=options[i]
+   else if(a.type==='desk')spaGuide=options[i]
    else beginSpa(a,options[i])
   }
  })
@@ -2771,7 +3058,7 @@ function spaUse(){
 function beginSpa(a,name){
  const wet=['bath','shower','sauna'].includes(a.type)
  session={...a,name,wet,wasDressed:robe,saved:playerEye.clone(),view:camera.rotation.clone(),angle:player.resident.rotation.y,start:elapsed}
- spa.add(player.resident)
+ if(a.lux)lux.add(player.resident);else spa.add(player.resident)
  if(wet)setWrap(true)
  movementActions.style.display='none'
  spaButton.hidden=false;spaButton.textContent='Finish • '+name
@@ -2793,6 +3080,8 @@ function spaReach(n,i,target){
 function spaTick(){
  const p=spaPoint(playerEye),Y=spaY
  spa.visible=playerEye.z< -42
+ lux.visible=venueAt(playerEye.x,playerEye.z)===venues[8]&&(playerEye.x< -7||atLux())
+ if(atLux()){tickLux();return}
  if(!inSpa(playerEye.x,playerEye.z))return
  const active=session
  if(p.z<26.4&&robe)setWrap(false)
@@ -2982,6 +3271,7 @@ let seated=null
 const standPoint=new T.Vector3()
 const standRotation=new T.Euler()
 function nearestSeat(){
+ if(atLux())return null
  if(jumpHeight||jumpSpeed)return null
  let best=null,score=Infinity
  for(const seat of seats){
@@ -3018,6 +3308,7 @@ const power=document.querySelector('#power'),strike=document.querySelector('#str
 const board=document.querySelector('#score'),notice=document.querySelector('#notice')
 let match=null,aim=0,dragCue=-1
 function nearbyTable(){
+ if(atLux())return null
  const room=venueAt(playerEye.x,playerEye.z)
  if(!room?.table||held||seated||jumpHeight||jumpSpeed)return null
  const dx=Math.max(0,Math.abs(Math.abs(playerEye.x)-9.75)-1.18)
@@ -3116,6 +3407,7 @@ const carry=new T.Group()
 scene.add(carry)
 let held=null,choices=[],chosen=null,sipTime=0,barRoom=null
 function barHint(){
+ if(atLux()&&!held){tray.hidden=true;choices=[];chosen=null;return}
  const room=venueAt(playerEye.x,playerEye.z)
  if(barRoom!==room){
   if(barRoom)for(const o of barRoom.servings){o.item.visible=o===held;o.base.visible=false}
@@ -3318,6 +3610,13 @@ function updatePlayer(dt,dx,dz){
  // Pull in before the camera crosses a wall, counter, floor or ceiling.
  for(let d=.12;d<=3.12;d+=.1){
   const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
+  if(atLux()){
+   const local=z-luxZ,depth=-x-5
+   if(!luxWalk(local,depth)||y<luxHeight(local,depth)+.12||y>spaY+3.02){
+    limit=Math.max(0,d-.14);break
+   }
+   continue
+  }
   if(playerEye.x< -13.5&&venueAt(playerEye.x,playerEye.z)?.skyBar){
    if(Math.abs(z+12)>3.68||x< -48.58||y<skyFloor(x,z)+.08||(!seated&&!clearScenery(x,z))||x> -14&&y>3.03){
     limit=Math.max(0,d-.14);break
@@ -3540,7 +3839,7 @@ window.onkeydown=e=>{
   if(!e.repeat&&(e.code==='Escape'||e.code==='KeyE'))endSpa()
   return
  }
- if(playing&&inSpa(playerEye.x,playerEye.z)&&e.code==='KeyE'&&!e.repeat){spaUse();return}
+ if(playing&&(atLux()||inSpa(playerEye.x,playerEye.z))&&e.code==='KeyE'&&!e.repeat){spaUse();return}
  if(game>=0){if(e.code==='Escape')leavePit();return}
  if(playing&&e.code==='KeyP'&&!e.repeat&&nearbyPit()){openPit();return}
  if(!playing||e.altKey||e.ctrlKey||e.metaKey)return
@@ -4806,6 +5105,11 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  populateB1(venues[5])
  populateB1(venues[7])
  spaPeople()
+ luxPeople()
+ if(typeof location!=='undefined'&&location.hash==='#lux'){
+  playerEye.set(-1,1.61,luxZ);camera.rotation.set(-.04,Math.PI/2,0,'YXZ')
+  player.resident.rotation.y=-Math.PI/2;updatePlayer(0,0,0)
+ }
  if(typeof location!=='undefined'&&location.hash==='#spa'){
   playerEye.set(1.05,1.61,venues[19].z);camera.rotation.set(-.055,-Math.PI/2,0,'YXZ')
   player.resident.rotation.y=Math.PI/2;updatePlayer(0,0,0)
@@ -5036,6 +5340,8 @@ function clearAt(x,z){
  return clearScenery(x,z)
 }
 function clearScenery(x,z){
+ if(luxUp())return luxWalk(z-luxZ,-x-5)
+ if(venueAt(x,z)===venues[8]&&x< -13.55)return luxWalk(z-luxZ,-x-5)
  if(inSpa(x,z))return spaWalk(spaOriginZ-z,x-spaOriginX)
  if(z>7.5)return false
  if(z< -71.5)return false
@@ -5090,7 +5396,8 @@ function movePlayer(dt){
  const rise=sandRise+yardRise+vip+.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
  const below=room?.underground&&depth>8.55
  if(!seated){
-  if(room?.skyBar&&depth>8.55)p.y=1.61+skyFloor(p.x,p.z)
+  if(atLux())p.y=1.61+luxHeight(p.z-luxZ,depth)
+  else if(room?.skyBar&&depth>8.55)p.y=1.61+skyFloor(p.x,p.z)
   else if(inSpa(p.x,p.z))p.y=1.61+spaFloor(p.x-spaOriginX)
   else if(below)p.y=1.61+(room.casino&&depth>=17?basementY:clubHeight(depth))
   else p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
@@ -5143,7 +5450,7 @@ function movePlayer(dt){
  pitButton.hidden=!pit
  if(pit)pitButton.textContent='Play '+pit.name+(compact?'':' [P]')
  const inside=room&&depth>0
- const title=room===tide&&inside?(depth<9?'TIDE  /  BEACH ↗ BACK RIGHT':'TIDE  /  BEACH CLUB'):room===roof&&inside?(depth<9?'MOON  /  ROOFTOP ↗ BACK RIGHT':depth<25.7?'MOON  /  SKY BAR STAIRS':skyPool(p.x,p.z)?'MOON  /  POOL • EXIT VIA STEPS':'MOON  /  ROOFTOP SKY BAR'):room===yard&&inside?(depth<9?'PALM  /  POOL PARTY ↗ BACK RIGHT':palmPool(p.x,p.z)?'PALM  /  POOL • EXIT VIA STEPS':'PALM  /  BACKYARD POOL CLUB'):room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
+ const title=room===venues[8]&&inside?"LUX  /  ROYAL SPA ↑ BACK RIGHT":room===tide&&inside?(depth<9?'TIDE  /  BEACH ↗ BACK RIGHT':'TIDE  /  BEACH CLUB'):room===roof&&inside?(depth<9?'MOON  /  ROOFTOP ↗ BACK RIGHT':depth<25.7?'MOON  /  SKY BAR STAIRS':skyPool(p.x,p.z)?'MOON  /  POOL • EXIT VIA STEPS':'MOON  /  ROOFTOP SKY BAR'):room===yard&&inside?(depth<9?'PALM  /  POOL PARTY ↗ BACK RIGHT':palmPool(p.x,p.z)?'PALM  /  POOL • EXIT VIA STEPS':'PALM  /  BACKYARD POOL CLUB'):room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  updateVotives(p,elapsed)
