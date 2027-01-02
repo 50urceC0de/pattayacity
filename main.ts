@@ -5092,7 +5092,45 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  const gltfLoader=new GLTFLoader()
  const glbProfiles=[profile10,profile11,profile12,profile13,profile14,profile15,profile16,profile17,profile18]
- function glbPedestrian(profile,gltf){
+ // These remesh exports share a UV atlas. Hana only ships a normal map.
+ // Share the diffuse image, never the mutable material or the skeleton.
+ const glbLoads=new Map(glbProfiles.map(p=>[p.id,gltfLoader.loadAsync('./'+p.glb[0])]))
+ function streetFabric(material,id,whole){
+  const colors=['#126582','#893258','#303865','#16705e','#833132','#273989','#704369','#08716e','#703041']
+  const dye=new T.Color(colors[id-10])
+  material.metalness=0
+  material.roughness=.68
+  material.customProgramCacheKey=()=>whole?'street-outfit-v1':'street-weave-v1'
+  material.onBeforeCompile=shader=>{
+   shader.uniforms.fabricDye={value:dye}
+   shader.vertexShader='varying vec3 clothPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    clothPos=position;
+   `)
+   shader.fragmentShader='uniform vec3 fabricDye; varying vec3 clothPos;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    float h=clothPos.y;
+    float w=abs(clothPos.x);
+    float thread=(clothPos.x+clothPos.z)*360.0;
+    float weave=1.0+0.09*sin(thread)*sin(h*420.0)*(1.0-smoothstep(0.5,3.0,fwidth(thread)));
+    vec3 fabric=fabricDye*weave;
+    ${whole?`
+     float collar=1.335+0.068*smoothstep(0.0,.12,w);
+     float edge=min(min(h-.734,collar-h),.242-w);
+     float belt=abs(h-1.025);
+     fabric=mix(vec3(.026,.022,.057)*weave,fabric,smoothstep(1.018,1.032,h));
+     float trim=min(min(abs(h-.754),abs(h-collar+.012)),belt);
+     fabric=mix(fabric,vec3(.86,.51,.18),1.0-smoothstep(.003,.006,trim));
+     diffuseColor.rgb=mix(diffuseColor.rgb,fabric, smoothstep(-.003,.003,edge));
+    `:`
+     float stripe=abs(fract(h*13.0)-.5);
+     diffuseColor.rgb=mix(fabric,fabric*1.6,1.0-smoothstep(.025,.05,stripe));
+    `}
+   `)
+  }
+  return material
+ }
+ function glbPedestrian(profile,gltf,atlas){
   // Convert quantized GLBs to the street rig's metre-space bind pose once.
   // Sora's file contains only a dress, so give it a separate copy of Lin's body.
   const dress=profile.id===12
@@ -5120,7 +5158,22 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
    g.computeVertexNormals()
    g.computeBoundingBox()
    g.computeBoundingSphere()
-   const mesh=new T.SkinnedMesh(g,o.material)
+   let mat=o.material
+   const remesh=mat.name==='remesh_11_combined_Bake'
+   const garment=/fabric|shirt|dress|skirt|jacket|shorts|pants|coat|trouser|cloth/i.test(o.name+' '+mat.name)
+   if(remesh){
+    mat=mat.clone()
+    mat.map=mat.map||atlas||null
+    mat.color.set(mat.map?0xffffff:0xbf8160)
+    mat.opacity=1
+    mat.transparent=false
+    streetFabric(mat,profile.id,true)
+   }else if(!mat.map&&(dress||garment)){
+    mat=streetFabric(new T.MeshStandardMaterial({side:T.DoubleSide}),profile.id,false)
+   }else if(!mat.map&&!mat.vertexColors&&box.max.y-box.min.y>0&&g.boundingBox.max.y-g.boundingBox.min.y>1.22){
+    mat=streetFabric(new T.MeshStandardMaterial({color:0xbc8265,side:mat.side}),profile.id,true)
+   }
+   const mesh=new T.SkinnedMesh(g,mat)
    mesh.name=o.name
    mesh.frustumCulled=false
    mesh.receiveShadow=true
@@ -5171,8 +5224,13 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  }
  await Promise.all(glbProfiles.map(async profile=>{
   try{
-   const gltf=await gltfLoader.loadAsync('./'+profile.glb[0])
-   pedestrians.push(glbPedestrian(profile,gltf))
+   const gltf=await glbLoads.get(profile.id)
+   let atlas
+   if(profile.id===17){
+    const source=await glbLoads.get(15).catch(()=>null)
+    source?.scene.traverse(o=>{if(o.material?.name==='remesh_11_combined_Bake')atlas=o.material.map})
+   }
+   pedestrians.push(glbPedestrian(profile,gltf,atlas))
   }catch(err){
    console.error('Failed to load GLB NPC',profile.title,err)
   }
