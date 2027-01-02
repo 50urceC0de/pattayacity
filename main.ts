@@ -292,6 +292,42 @@ const sky=paint(16,512,c=>{
  c.fillStyle=grad;c.fillRect(0,0,16,512)
 })
 scene.background=sky
+// Fixed sky directions with camera-relative translation, independent of street length.
+const night=new T.Group()
+scene.add(night)
+const lunarDir=new T.Vector3(-.18,.55,-1).normalize()
+const skyDisc=part(night,new T.CircleGeometry(6.25,80),new T.MeshBasicMaterial({
+ map:photo('./assets/moon/lunar.webp'),color:0xdceaff,depthWrite:false
+}),0,0,0)
+skyDisc.position.copy(lunarDir).multiplyScalar(104)
+skyDisc.lookAt(0,0,0)
+const starPositions=[],starSeeds=[]
+let skySeed=783
+function skyRand(){skySeed=Math.imul(1664525,skySeed)+1013904223>>>0;return skySeed/4294967296}
+for(let i=0;i<1750;i++){
+ const h=.12+.88*skyRand(),a=skyRand()*Math.PI*2,r=Math.sqrt(1-h*h)
+ const ray=new T.Vector3(r*Math.sin(a),h,r*Math.cos(a))
+ if(ray.dot(lunarDir)>.9979)continue
+ starPositions.push(ray.x*109,h*109,ray.z*109);starSeeds.push(skyRand())
+}
+const starGeo=new T.BufferGeometry()
+starGeo.setAttribute('position',new T.Float32BufferAttribute(starPositions,3))
+starGeo.setAttribute('seed',new T.Float32BufferAttribute(starSeeds,1))
+const starlight=new T.ShaderMaterial({
+ transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{seconds:{value:0}},
+ vertexShader:`attribute float seed;uniform float seconds;varying float lightness;
+ void main(){
+ lightness=(.32+.56*seed+.12*sin(seconds*(.6+seed)+seed*771.))*smoothstep(12.,35.,position.y);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ gl_PointSize=1.35+2.3*seed*seed;
+ }`,
+ fragmentShader:`varying float lightness;
+ void main(){float a=1.-smoothstep(.05,.5,length(gl_PointCoord-.5));
+ gl_FragColor=vec4(.81,.89,1.,a*lightness);}`
+})
+night.add(new T.Points(starGeo,starlight))
+night.traverse(o=>o.layers.enable(6))
+
 const glow=paint(256,256,c=>{
  const g=c.createRadialGradient(128,128,0,128,128,128)
  g.addColorStop(0,'white');g.addColorStop(.44,'#777');g.addColorStop(1,'black')
@@ -1448,7 +1484,8 @@ function buildMoon(room,solid){
  const pano=new T.CylinderGeometry(57,57,59,120,1,true)
  pano.scale(-1,1,1)
  const bay=art('bay',2,1)
- room.bay=part(g,pano,new T.MeshBasicMaterial({map:bay,side:T.DoubleSide,fog:false}),0,Y+5.9,-34)
+ room.bay=part(g,pano,new T.MeshBasicMaterial({map:bay,side:T.DoubleSide,fog:false,depthWrite:false}),0,Y+5.9,-34)
+ room.bay.renderOrder=-100
  room.bay.rotation.y=-.89
  room.bay.visible=false
  const sea=part(g,new T.CircleGeometry(59,96),new T.MeshBasicMaterial({color:0x04204b}),0,-12,-34)
@@ -2677,6 +2714,58 @@ const knob=document.querySelector('i')!
 const stick=new T.Vector2(),keys=new Set<string>()
 let look=-1,move=-1,lastX=0,lastY=0
 const playerEye=new T.Vector3()
+// Unlock on a real gesture (including iOS), download only near the rooftop.
+const djMusic=document.querySelector('#djMusic')
+let musicContext,musicGain,musicSource,musicLoading=false,mutedDJ=false,djLevel=0
+function unlockDJ(){
+ if(mutedDJ||!window.AudioContext)return
+ if(!musicContext){
+  musicContext=new AudioContext()
+  musicGain=musicContext.createGain()
+  musicGain.gain.value=0
+  musicGain.connect(musicContext.destination)
+ }
+ if(musicContext.state!=='running')musicContext.resume().catch(()=>{})
+}
+for(const event of ['pointerdown','touchend','keydown'])document.addEventListener(event,unlockDJ,{passive:true})
+async function prepareDJ(){
+ musicLoading=true
+ try{
+  const response=await fetch('./assets/moon/night.mp3')
+  if(!response.ok)throw Error('DJ audio unavailable')
+  const buffer=await musicContext.decodeAudioData(await response.arrayBuffer())
+  const source=musicContext.createBufferSource()
+  source.buffer=buffer;source.loop=true
+  source.loopEnd=Math.min(30,buffer.duration)
+  source.connect(musicGain);source.start()
+  musicSource=source
+ }catch(err){console.warn(err);mutedDJ=true}
+ finally{musicLoading=false}
+}
+function mixDJ(level){
+ djLevel=level
+ djMusic.hidden=level<=0
+ const locked=musicContext?.state!=='running'
+ const label=mutedDJ||locked?'Play DJ':'Mute DJ'
+ if(djMusic.textContent!==label)djMusic.textContent=label
+ if(!musicGain)return
+ if(level>0&&!musicSource&&!musicLoading&&!mutedDJ)prepareDJ()
+ const volume=mutedDJ||document.hidden?0:level
+ if(musicGain.level!==volume){
+  musicGain.level=volume
+  musicGain.gain.setTargetAtTime(volume,musicContext.currentTime,.12)
+ }
+}
+djMusic.onclick=()=>{
+ mutedDJ=!mutedDJ&&musicContext?.state==='running'
+ unlockDJ();mixDJ(djLevel);djMusic.blur()
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)musicContext?.suspend().catch(()=>{})
+ else if(!mutedDJ&&musicContext)unlockDJ()
+ mixDJ(djLevel)
+})
+
 const viewButton=document.querySelector('#viewMode')
 const jumpButton=document.querySelector('#jump')
 const runButton=document.querySelector('#sprint')
@@ -4775,6 +4864,7 @@ function movePlayer(dt){
  }
  }
  const roof=venues[4]
+ mixDJ(room===roof?T.MathUtils.smoothstep(depth,10,26)*(.22+.43*T.MathUtils.smoothstep(depth,26,42)):0)
  roof.horizon.visible=roof.bay.visible=room===roof&&depth>10
  roof.lower.visible=room===roof&&depth>19
  roof.seaMirror.visible=room===roof&&depth>22
@@ -4940,5 +5030,6 @@ function frame(){
  updateBooth(v.lengthSq()>.001)
  if(!session)spaHint()
  spaTick()
+ night.position.copy(camera.position);starlight.uniforms.seconds.value=elapsed
  renderer.render(scene,camera)
 }
