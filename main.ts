@@ -4538,7 +4538,7 @@ if(third){
    knee.position.set(0,...model.knee)
    ankle.position.set(0,...model.foot)
    arm.position.set(side*model.shoulder[0],model.shoulder[1],model.shoulder[2])
-   elbow.position.set(side*model.elbow[0],0,model.elbow[1])
+   elbow.position.set(side*model.elbow[0],model.elbow[2]??0,model.elbow[1])
    continue
   }
   hip.position.set(side*.055,.961,-.003)
@@ -4679,6 +4679,11 @@ function roam(dt){
   }
   for(const [i,side] of [-1,1].entries()){
    if(model?.id==='harpy')continue
+   if(model?.armRest!=null){
+    limbs[i].arm.rotation.z=-side*model.armRest
+    limbs[i].elbow.rotation.z=-side*.085
+    continue
+   }
    if(model){
     limbs[i].arm.rotation.z=-side*(model.id===9?1.24:model.id===8?1.32:model.id===6?1.36:model.id===7?1.37:1.43)
     limbs[i].elbow.rotation.z=-side*.112
@@ -5088,137 +5093,81 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  const gltfLoader=new GLTFLoader()
  const glbProfiles=[profile10,profile11,profile12,profile13,profile14,profile15,profile16,profile17,profile18]
  function glbPedestrian(profile,gltf){
-  const resident=new T.Group()
-  resident.name=profile.title
-  resident.visible=false
-  scene.add(resident)
-  const walker=new T.Group()
-  resident.add(walker)
-  const pelvis=new T.Bone()
-  const limbs=[]
-  function joint(parent,x,y,z){
-   const bone=new T.Bone()
-   bone.position.set(x,y,z)
-   parent.add(bone)
-   return bone
-  }
-  for(const sign of [-1,1]){
-   const hip=joint(pelvis,sign*.082,.94,0)
-   const knee=joint(hip,0,-.42,0)
-   const ankle=joint(knee,0,-.42,0)
-   const arm=joint(pelvis,sign*.156,1.406,0)
-   const elbow=joint(arm,sign*.064,-.25,-.025)
-   limbs.push({hip,knee,ankle,arm,elbow})
-  }
-  resident.add(pelvis)
-  const modelRoot=gltf.scene
-  const lights=[]
-  modelRoot.traverse(obj=>{
-   if(obj.isLight)lights.push(obj)
-   if(obj.isMesh){
-    obj.receiveShadow=true
-    obj.frustumCulled=false
+  // Convert quantized GLBs to the street rig's metre-space bind pose once.
+  // Sora's file contains only a dress, so give it a separate copy of Lin's body.
+  const dress=profile.id===12
+  const root=gltf.scene,parts=[]
+  root.updateMatrixWorld(true)
+  const box=new T.Box3().setFromObject(root),center=box.getCenter(new T.Vector3())
+  const scale=1.67/(box.max.y-box.min.y)
+  const v=new T.Vector3(),smooth=T.MathUtils.smoothstep
+  let width=0,tipY=0
+  root.traverse(o=>{
+   if(!o.isMesh)return
+   const g=o.geometry.clone(),count=g.attributes.position.count
+   const p=new T.BufferAttribute(new Float32Array(count*3),3)
+   for(let i=0;i<count;i++){
+    o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld)
+    if(dress)v.set(v.x*1.09,v.y*.96,v.z*1.13-.063)
+    else v.set((v.x-center.x)*scale,(v.y-box.min.y)*scale,(v.z-center.z)*scale)
+    if(v.y>.66&&v.y<1.51&&Math.abs(v.x)>width){width=Math.abs(v.x);tipY=v.y}
+    p.setXYZ(i,v.x,v.y,v.z)
    }
+   g.setAttribute('position',p)
+   g.morphAttributes={}
+   g.deleteAttribute('tangent')
+   g.deleteAttribute('normal')
+   g.computeVertexNormals()
+   g.computeBoundingBox()
+   g.computeBoundingSphere()
+   const mesh=new T.SkinnedMesh(g,o.material)
+   mesh.name=o.name
+   mesh.frustumCulled=false
+   mesh.receiveShadow=true
+   parts.push(mesh)
   })
-  for(const light of lights)light.removeFromParent()
-  modelRoot.updateMatrixWorld(true)
-  const box=new T.Box3().setFromObject(modelRoot)
-  const size=box.getSize(new T.Vector3())
-  const scale=size.y>0?1.65/size.y:1
-  modelRoot.scale.multiplyScalar(scale)
-  modelRoot.updateMatrixWorld(true)
-  const scaledBox=new T.Box3().setFromObject(modelRoot)
-  const center=scaledBox.getCenter(new T.Vector3())
-  modelRoot.position.x-=center.x
-  modelRoot.position.z-=center.z
-  modelRoot.position.y-=scaledBox.min.y
-  walker.add(modelRoot)
-  const mixer=gltf.animations?.length?new T.AnimationMixer(modelRoot):null
-  if(mixer)mixer.clipAction(gltf.animations[0]).play()
-  const stroll={phase:0,speed:0,pause:profile.pause,goal:new T.Vector3(profile.goal[0],0,profile.goal[1]),pace:.95,blocked:0}
-  function destination(){
-   const p=resident.position,g=stroll.goal
-   do{
-    g.set((Math.random()-.5)*7.3,0,T.MathUtils.clamp(p.z+(Math.random()-.5)*42,-70.6,6.5))
-   }while(Math.hypot(g.x-p.x,g.z-p.z)<4)
-   stroll.pace=.82+Math.random()*.35
-  }
-  let lastTime=null
-  function walkPose(distance,speed){
-   const stride=1.05
-   stroll.phase=(stroll.phase+distance/stride)%1
-   const blend=T.MathUtils.smoothstep(speed,0,.79)
-   const sway=Math.sin(stroll.phase*Math.PI*2)
-   const drop=blend*(.012+.028*(1-sway*sway))
-   walker.position.set(.018*sway*blend,-drop,0)
-   walker.rotation.z=blend*sway*.025
-  }
-  function sitPose(){
-   walker.position.set(0,-.4,0)
-  }
-  function roam(dt){
-   if(!resident.visible)return
-   const p=resident.position,s=stroll,g=s.goal
-   const dx=g.x-p.x,dz=g.z-p.z,d=Math.hypot(dx,dz)
-   if(s.pause>0){
-    s.pause-=dt
-    if(s.pause<=0&&d<.35)destination()
-    walkPose(0,0)
-    return
-   }
-   if(d<.05){s.pause=1+Math.random()*3;s.speed=0;walkPose(0,0);return}
-   const ax=playerEye.x-p.x,az=playerEye.z-p.z
-   const along=(ax*dx+az*dz)/d,offset=(ax*dz-az*dx)/d
-   let heading=Math.atan2(dx,dz)
-   if(along>0&&along<1.75&&Math.abs(offset)<.98){
-    const side=Math.abs(p.x)>2.9?-Math.sign(p.x*dz||1):(offset>=0?-1:1)
-    heading+=side*1.29*(1-Math.abs(offset))*(1-along/2.4)
-   }
-   for(const peer of pedestrians){
-    if(peer.resident===resident)continue
-    const q=peer.resident.position,rx=q.x-p.x,rz=q.z-p.z
-    const ahead=(rx*dx+rz*dz)/d,lateral=(rx*dz-rz*dx)/d
-    if(ahead>0&&ahead<2&&Math.abs(lateral)<.94){
-     heading+=(lateral>.04?-1:1)*1.38*(1-Math.abs(lateral))*(1-ahead/2.5)
+  // Estimate the arm slope for T, A and relaxed poses.
+  const angle=Math.atan2(Math.max(0,1.35-tipY),Math.max(.04,width-.14))
+  const cos=Math.cos(angle),sin=Math.sin(angle)
+  const config=dress?{...kit[1],profile}:{id:profile.id,profile,hip:[.92,0],knee:[-.42,0],foot:[-.42,0],
+   shoulder:[.14,1.35,-.025],elbow:[.235*cos,0,-.235*sin],neck:[1.48,0],armRest:Math.max(0,1.39-angle)}
+  for(const mesh of parts){
+   const g=mesh.geometry,p=g.attributes.position
+   const indices=new Uint16Array(p.count*4),weights=new Float32Array(p.count*4)
+   for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)),y=p.getY(i),k=i*4,b=p.getX(i)<0?1:6
+    const along=(x-.14)*cos+(1.35-y)*sin
+    const across=Math.abs((x-.14)*sin+(y-1.35)*cos)
+    const arm=dress?0:smooth(x,.126,.195)*(1-smooth(across,.085,.155))*smooth(y,.62,.75)
+    const leg=(1-arm)*(1-smooth(y,.79,.99))*smooth(x,0,.055)
+    const knee=1-smooth(y,.43,.56),foot=1-smooth(y,.065,.155)
+    const elbow=smooth(along,.195,.275)
+    const head=smooth(y,1.455,1.535)*(1-arm)
+    indices[k+1]=b
+    weights[k+1]=leg*(1-knee)
+    if(arm>0){
+     indices[k+2]=b+3;indices[k+3]=b+4
+     weights[k+2]=arm*(1-elbow);weights[k+3]=arm*elbow
+    }else if(head>0){
+     indices[k+2]=11;weights[k+2]=head
+    }else{
+     indices[k+2]=b+1;indices[k+3]=b+2
+     weights[k+2]=leg*(knee-foot);weights[k+3]=leg*foot
     }
+    weights[k]=Math.max(0,1-weights[k+1]-weights[k+2]-weights[k+3])
    }
-   const delta=heading-resident.rotation.y
-   const angle=Math.atan2(Math.sin(delta),Math.cos(delta))
-   resident.rotation.y+=T.MathUtils.clamp(angle,-dt*3.3,dt*3.3)
-   const desired=Math.min(s.pace,d*2.6)*Math.max(0,Math.cos(angle))
-   s.speed+=T.MathUtils.clamp(desired-s.speed,-dt*3,dt*1.8)
-   const x=T.MathUtils.clamp(p.x+Math.sin(resident.rotation.y)*dt*s.speed,-3.88,3.88)
-   const z=T.MathUtils.clamp(p.z+Math.cos(resident.rotation.y)*dt*s.speed,-71,7)
-   let step=Math.hypot(x-p.x,z-p.z)
-   const separation=Math.hypot(x-playerEye.x,z-playerEye.z)
-   if(separation<.66&&separation<Math.hypot(ax,az))step=0
-   for(const peer of pedestrians){
-    if(peer.resident===resident)continue
-    const q=peer.resident.position
-    if(Math.hypot(x-q.x,z-q.z)<.76)step=0
-   }
-   if(step>0)p.set(x,p.y,z)
-   s.blocked=step<dt*.08?s.blocked+dt:0
-   if(s.blocked>1.15){destination();s.blocked=0}
-   walkPose(step,step/Math.max(dt,.0001))
+   g.setAttribute('skinIndex',new T.BufferAttribute(indices,4))
+   g.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
   }
-  function idleNPC(time){
-   if(mixer){
-    if(lastTime!==null)mixer.update(Math.min(Math.max(time-lastTime,0),.06))
-    lastTime=time
-   }
+  if(dress)for(const source of linParts){
+   const mesh=new T.SkinnedMesh(source.geometry,source.material)
+   mesh.frustumCulled=false
+   mesh.receiveShadow=true
+   parts.push(mesh)
   }
-  resident.position.set(...profile.spawn.slice(0,3))
-  resident.rotation.y=profile.spawn[3]
-  resident.visible=true
-  moon.shadow.needsUpdate=true
-  const previous=origin
-  origin=resident
-  shadow(0,.009,0,.83,.62,.81)
-  origin=previous
-  const head=new T.Group()
-  return {resident,limbs,walker,lip:new T.Vector3(0,1.568,.063),reach:new T.Vector3(.36,0,.057),stroll,animatedParts:[],roam,idleNPC,head,walkPose,sitPose,
-   footShadow:resident.children.find(o=>o.geometry===contactDisc)}
+  const npc=pedestrian(parts,false,true,false,config)
+  if(!dress)npc.reach.set(.31*cos,-.31*sin,0)
+  return npc
  }
  await Promise.all(glbProfiles.map(async profile=>{
   try{
