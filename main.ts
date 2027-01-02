@@ -23,11 +23,30 @@ import profile18 from './assets/1833b47f-55f8-4866-94d8-3d250a6efa9e/d24e24be-0b
 import * as T from 'three'
 import {gold,led,stone} from './details'
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.045,155)
-const renderer=new T.WebGLRenderer({antialias:true})
+const safeMode=new URLSearchParams(location.search).get('safe')==='1'
+const compact=safeMode||matchMedia('(pointer: coarse)').matches
+function makeRenderer(){
+ if(!compact){
+  try{return new T.WebGLRenderer({antialias:true})}catch{/* Retry without multisampling. */}
+ }
+ return new T.WebGLRenderer({antialias:false,powerPreference:'low-power'})
+}
+const renderer=makeRenderer()
 document.body.append(renderer.domElement)
-const compact=matchMedia('(pointer: coarse)').matches
+renderer.domElement.addEventListener('webglcontextlost',event=>{
+ event.preventDefault()
+ renderer.setAnimationLoop(null)
+ const url=new URL(location.href)
+ url.searchParams.set('safe','1')
+ if(!safeMode){location.replace(url.href);return}
+ const retry=document.createElement('button')
+ retry.textContent='Graphics interrupted · Reload street'
+ retry.style.cssText='position:fixed;top:40%;left:15%;width:70%;padding:20px;z-index:2147483647;pointer-events:auto'
+ retry.onclick=()=>location.reload()
+ document.body.append(retry)
+})
 const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
-renderer.shadowMap.enabled=true
+renderer.shadowMap.enabled=!safeMode
 renderer.shadowMap.type=T.PCFSoftShadowMap
 // Preserve low-intensity bounce light under awnings without lifting the bloom pass.
 renderer.toneMapping=T.ReinhardToneMapping
@@ -51,7 +70,7 @@ function resize(){
   })
   document.body.classList.toggle('sideways',sideways)
  }
- const ratio=Math.min(devicePixelRatio,2,Math.sqrt((compact?1400000:4147200)/(innerWidth*innerHeight)))
+ const ratio=Math.min(devicePixelRatio,2,Math.sqrt((safeMode?480000:compact?960000:4147200)/(innerWidth*innerHeight)))
  renderer.setPixelRatio(ratio)
  renderer.setSize(width,height)
  camera.aspect=width/height
@@ -5070,6 +5089,7 @@ function updateBooth(moving){
  camera.position.set(32.77,basementY+2.55,room.z)
  camera.rotation.set(-.23,Math.PI/2,0,'YXZ')
 }
+let streamCrowd=async()=>{}
 const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()=>{
  progress(92,'Preparing characters · '+quality)
  const parts=await Promise.all([loadPart(0),loadPart(1)])
@@ -5094,7 +5114,28 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  const glbProfiles=[profile10,profile11,profile12,profile13,profile14,profile15,profile16,profile17,profile18]
  // These remesh exports share a UV atlas. Hana only ships a normal map.
  // Share the diffuse image, never the mutable material or the skeleton.
- const glbLoads=new Map(glbProfiles.map(p=>[p.id,gltfLoader.loadAsync('./'+p.glb[0])]))
+ function limitMaps(root){
+  const seen=new Set()
+  root.traverse(o=>{
+   if(!o.isMesh)return
+   for(const mat of [o.material].flat())for(const texture of Object.values(mat)){
+    if(!texture?.isTexture||seen.has(texture.source)||!texture.image)continue
+    seen.add(texture.source)
+    const image=texture.image
+    const limit=texture===mat.map?1024:512
+    const ratio=limit/Math.max(image.width,image.height)
+    if(!(ratio<1))continue
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.max(1,Math.round(image.width*ratio))
+    canvas.height=Math.max(1,Math.round(image.height*ratio))
+    const ctx=canvas.getContext('2d')
+    if(!ctx)continue
+    ctx.drawImage(image,0,0,canvas.width,canvas.height)
+    texture.image=canvas
+    texture.needsUpdate=true
+   }
+  })
+ }
  function streetFabric(material,id,whole){
   const colors=['#126582','#893258','#303865','#16705e','#833132','#273989','#704369','#08716e','#703041']
   const dye=new T.Color(colors[id-10])
@@ -5222,19 +5263,26 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
   if(!dress)npc.reach.set(.31*cos,-.31*sin,0)
   return npc
  }
- await Promise.all(glbProfiles.map(async profile=>{
-  try{
-   const gltf=await glbLoads.get(profile.id)
-   let atlas
-   if(profile.id===17){
-    const source=await glbLoads.get(15).catch(()=>null)
-    source?.scene.traverse(o=>{if(o.material?.name==='remesh_11_combined_Bake')atlas=o.material.map})
+ // Start optional models after the first playable frame. Keep only the
+ // shared diffuse texture between decodes, not all nine source scenes.
+ streamCrowd=async()=>{
+  if(safeMode)return
+  let atlas
+  for(const profile of glbProfiles){
+   await new Promise(resolve=>requestAnimationFrame(resolve))
+   if(renderer.getContext().isContextLost())return
+   try{
+    const gltf=await gltfLoader.loadAsync('./'+profile.glb[0])
+    if(compact)limitMaps(gltf.scene)
+    if(profile.id===15)gltf.scene.traverse(o=>{
+     if(o.material?.name==='remesh_11_combined_Bake')atlas=o.material.map
+    })
+    pedestrians.push(glbPedestrian(profile,gltf,atlas))
+   }catch(err){
+    console.error('Failed to load GLB NPC',profile.title,err)
    }
-   pedestrians.push(glbPedestrian(profile,gltf,atlas))
-  }catch(err){
-   console.error('Failed to load GLB NPC',profile.title,err)
   }
- }))
+ }
  await addHarpy()
  populateB1(venues[6])
  if(typeof location!=='undefined'&&location.hash==='#tide'){
@@ -5729,7 +5777,7 @@ const clock=new T.Clock(),v=new T.Vector3()
 readyNPC.then(async()=>{
  progress(96,'Preparing lights and reflections')
  await new Promise(resolve=>requestAnimationFrame(()=>resolve()))
- await renderer.compileAsync?.(scene,camera)
+ if(!compact)await renderer.compileAsync?.(scene,camera)
  renderer.render(scene,camera)
  progress(100,'Ready')
  requestAnimationFrame(()=>{
@@ -5737,6 +5785,7 @@ readyNPC.then(async()=>{
   release()
   playing=true
   renderer.setAnimationLoop(frame)
+  requestAnimationFrame(()=>streamCrowd().catch(console.error))
  })
 }).catch(error=>{
  console.error(error)
