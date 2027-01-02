@@ -1375,6 +1375,167 @@ function tickPalm(room,time){
  temp.rotation.z=0;room.falls.instanceMatrix.needsUpdate=true
 }
 
+// MOON uses a continuous flight behind the snooker room. All depths are shop-local.
+const roofY=10.69
+function skyPool(x,z){return x< -33&&x> -42&&z> -11.65&&z< -8.32}
+function skyFloor(x,z){
+ const d=-x-5
+ if(d<25.7)return .19+10.5*T.MathUtils.clamp((d-9.5)/16.2,0,1)
+ if(skyPool(x,z))return roofY-1.17*Math.min(1,(d-28)/1.89)
+ return roofY+.42*T.MathUtils.smoothstep(d,37,37.86)
+}
+function buildMoon(room,solid){
+ const Y=roofY,g=room.front,amber=0xffba65,ivory=0xfff2d5,ink=0x18203c
+ room.skyBar=true
+ room.lower=new T.Group();g.add(room.lower)
+ const {place,finish}=furnitureBatch(g)
+ const art=(name,u=1,v=1)=>photo('./assets/moon/'+name+'.webp',u,v)
+ const stone=new T.MeshBasicMaterial({map:art('onyx',4,1)})
+ const wood=new T.MeshPhongMaterial({map:art('teak',3,4),specular:0x88614c,shininess:29})
+ const glass=new T.MeshPhongMaterial({color:0x87b4e2,transparent:true,opacity:.13,depthWrite:false,shininess:105})
+ const pole=(x,y,d,r,h,c)=>place(metalMaterial,x,y,-d,2*r,h,2*r,c)
+ const floor=(x,y,d,w,l,m)=>{
+  const p=panel(x,y,-d,w,l,null,-Math.PI/2)
+  p.material=m;p.receiveShadow=true
+ }
+ const guide=sign('ROOFTOP ↑','#ffd399',0)
+ panel(0,2.67,.21,2.48,.58,guide)
+ panel(2.48,2.59,-6.36,2.12,.59,guide)
+ panel(2.48,2.6,-8.85,2.12,.59,guide)
+ box(0,7.16,-9.14,8,7.7,.27,ink)
+ box(-1.27,Y/2,-17.41,5.45,Y,16.62,ink)
+ box(3.8,Y/2,-17.41,.42,Y,16.62,ink)
+ box(2.48,.09,-9.25,2.24,.19,.56,ink)
+ for(let j=0;j<60;j++){
+  const h=.19+.175*(j+1),d=9.635+j*.27
+  box(2.48,h/2,-d,2.24,h,.274,0x614535)
+  box(2.48,h-.036,-d+.139,2.12,.018,.012,j%3?0xb88657:amber,true)
+  if(j%4===0)for(const x of [1.51,3.45])pole(x,h+.42,d,.021,.9,amber)
+ }
+ for(const x of [1.51,3.45]){
+  const handrail=part(g,rail,metalMaterial,x,6.4,-17.6)
+  handrail.scale.set(.062,Math.hypot(16.2,10.5),.062)
+  handrail.rotation.x=-Math.atan2(16.2,10.5)
+ }
+ panel(.35,Y+1.1,-25.84,1.83,.52,sign('EXIT ↓','#ffdd9c',0)).rotation.y=Math.PI
+ for(const x of [-.51,1.21])pole(x,Y+.62,25.84,.018,1.24,amber)
+ // Continuous load-bearing podium and recessed pool shell.
+ box(0,(Y-1.3)/2,-34.85,8,Y-1.3,18.3,ink)
+ for(const [x,d,w,l] of [[0,26.85,8,2.3],[1.825,32.5,4.35,9],[-3.84,32.5,.32,9],[0,40.5,8,7]]){
+  box(x,Y-.658,-d,w,1.3,l,0x18304a)
+  floor(x,Y,d,w,l,wood)
+ }
+ for(let j=0;j<3;j++){
+  const d=37.145+j*.29,h=.14*(j+1)
+  box(0,Y+h/2,-d,8,h,.29,0x764d33)
+  box(0,Y+h-.04,-d+.147,7.93,.021,.013,amber,true)
+ }
+ box(0,Y+.202,-40.935,8,.414,6.13,ink)
+ floor(0,Y+.42,40.935,8,6.13,wood)
+ for(const s of [-1,1]){
+  part(g,cube,glass,s*3.91,Y+.58,-31.84).scale.set(.026,1.16,12.2)
+  part(g,cube,glass,s*3.91,Y+1,-40.94).scale.set(.026,1.16,6.12)
+  for(let i=0;i<=12;i++){
+   const d=25.8+i*1.5
+   pole(3.91*s,Y+.58+(d>37.7?.42:0),d,.018,1.16,0xbeb7ac)
+  }
+  box(3.91*s,Y+1.16,-31.84,.024,.025,12.2,0xc8d1da)
+  box(3.91*s,Y+1.58,-40.94,.024,.025,6.12,0xc8d1da)
+ }
+ part(g,cube,glass,-1.28,Y+.58,-25.82).scale.set(5.4,1.16,.022)
+ part(g,cube,glass,0,Y+1,-43.91).scale.set(8,1.16,.022)
+ // Wrap the bay around the rooftop. Keep it out of street and other reflection passes.
+ const pano=new T.CylinderGeometry(57,57,59,120,1,true)
+ pano.scale(-1,1,1)
+ const bay=art('bay',2,1)
+ room.bay=part(g,pano,new T.MeshBasicMaterial({map:bay,side:T.DoubleSide,fog:false}),0,Y+5.9,-34)
+ room.bay.rotation.y=-.89
+ room.bay.visible=false
+ const sea=part(g,new T.CircleGeometry(59,96),new T.MeshBasicMaterial({color:0x04204b}),0,-12,-34)
+ sea.rotation.x=-Math.PI/2;sea.visible=false;room.horizon=sea
+ const tile=art('water',1,3)
+ floor(-2.015,Y-1.17,32.5,3.33,9,new T.MeshBasicMaterial({map:tile}))
+ for(let j=0;j<7;j++){
+  const h=Y-.167*(j+1)
+  box(-2.015,h-.09,-28.135-j*.27,3.33,.18,.27,0x15608a)
+  box(-2.015,h,-28.014-j*.27,3.3,.017,.024,0x8adeff,true)
+ }
+ const mirror=new Reflector(new T.PlaneGeometry(3.33,9),{textureWidth:compact?320:640,textureHeight:compact?192:384,multisample:0})
+ mirror.camera.layers.set(6)
+ if(!hdr)mirror.getRenderTarget().texture.type=T.UnsignedByteType
+ mirror.rotation.x=-Math.PI/2;mirror.position.set(-2.015,Y-.045,-32.5)
+ mirror.visible=false;room.seaMirror=mirror;g.add(mirror)
+ mirror.material.transparent=true;mirror.material.depthWrite=false
+ const phase={value:0}
+ room.tide=phase
+ mirror.material.uniforms.tide=phase
+ mirror.material.fragmentShader='uniform float tide;\n'+mirror.material.fragmentShader
+  .replace('texture2DProj( tDiffuse, vUv )','texture2DProj( tDiffuse, vUv + vec4(.005*sin(vUv.y/vUv.w*156.+tide),.003*cos(vUv.x/vUv.w*124.+tide*1.3),0.,0.)*vUv.w )')
+  .replace('color ), 1.0 );','color ), 0.55 );')
+ const surf=panel(-2.015,Y-.032,-32.5,3.33,9,art('water',1.4,3.4),-Math.PI/2)
+ surf.material.transparent=true;surf.material.opacity=.43;surf.material.depthWrite=false;surf.renderOrder=3
+ room.wave=surf.material.map
+ for(const x of [-3.47,-.56]){
+  const path=new T.CatmullRomCurve3([[0,27.7],[.72,27.92],[.41,28.68],[-.55,29.6]].map(([h,d])=>new T.Vector3(x,Y+h,-d)))
+  part(g,new T.TubeGeometry(path,24,.026,8),metalMaterial,0,0,0)
+ }
+ // Backlit stone counter, curved ends, pendant shelves and swivelling stools.
+ const top=new T.MeshPhongMaterial({color:ivory,shininess:90,specular:0xddeeff})
+ const face=panel(2.17,Y+.53,-30.6,4.66,1.02,null)
+ face.material=stone;face.rotation.y=-Math.PI/2
+ part(g,cube,top,2.58,Y+1.06,-30.6).scale.set(.94,.09,4.66)
+ for(const d of [28.27,32.93]){
+  part(g,rail,stone,2.58,Y+.52,-d).scale.set(.82,1.04,.82)
+  part(g,rail,top,2.58,Y+1.06,-d).scale.set(.94,.09,.94)
+ }
+ box(2.13,Y+.064,-30.6,.026,.052,4.69,amber,true)
+ panel(3.84,Y+1.63,-30.6,5.7,2.94,photo('./assets/xs/shelf.webp',2,1)).rotation.y=-Math.PI/2
+ for(let j=0;j<4;j++)box(3.68,Y+.82+j*.66,-30.6,.29,.04,5.7,amber,true)
+ solid(3.06,30.6,1.85,5.54)
+ for(let j=0;j<4;j++){
+  const d=28.79+j*1.19
+  pole(1.68,Y+.05,d,.24,.07,amber);pole(1.68,Y+.41,d,.05,.79,amber)
+  pole(1.68,Y+.81,d,.28,.15,ivory)
+  solid(1.68,d,.46,.46)
+  seats.push({roof:true,sofa:true,x:-5-d,z:room.z-1.68,top:Y+.89,yaw:Math.PI,range:1.21})
+ }
+ for(const d of [34.62,36.65]){
+  for(const x of [1.66,3.75])for(const side of [-1,1]){
+   pole(x,Y+1.34,d+.95*side,.023,2.68,amber)
+   place(hideMaterial,x,Y+1.36,-d-.83*side,.13,2.57,.23,ivory)
+  }
+  place(hideMaterial,2.69,Y+2.69,-d,2.23,.084,2.01,ivory)
+  place(hideMaterial,3.08,Y+.26,-d,1.19,.52,1.88,ivory)
+  place(hideMaterial,3.64,Y+.7,-d,.22,.86,1.86,ivory)
+  place(hideMaterial,3.34,Y+.72,-d+.7,.24,.39,.38,ink)
+  pole(2.04,Y+.29,d,.061,.58,amber);pole(2.04,Y+.61,d,.365,.07,amber)
+  pole(2.12,Y+.73,d,.064,.17,ivory)
+  solid(3.09,d,1.32,1.94);solid(2.04,d,.68,.7)
+  seats.push({roof:true,sofa:true,x:-5-d+.36,z:room.z-3.02,top:Y+.52,yaw:0,range:1.95})
+ }
+ // The moon is a luminous photographic disc mounted behind the DJ.
+ const lunar=part(g,new T.CircleGeometry(2.36,96),new T.MeshBasicMaterial({map:art('lunar')}),0,Y+3.36,-43.76)
+ lunar.material.color.multiplyScalar(1.12)
+ box(0,Y+1.01,-42.42,3.32,1.17,.84,ink)
+ box(0,Y+.48,-41.98,3.35,.05,.034,amber,true)
+ panel(0,Y+1.04,-41.98,2.27,.84,sign('MOON','#ffcb89',0))
+ for(const s of [-1,1]){
+  pole(s*.66,Y+1.63,42.4,.24,.065,0x111325)
+  box(s*2.76,Y+1.3,-42.5,1.02,1.76,.8,ink)
+  for(const h of [.89,1.69])panel(s*2.76,Y+h,-42.08,.73,.73,woofer)
+ }
+ room.spots=[]
+ for(const x of [-3.45,-2,2,3.45]){
+  const pivot=new T.Group();g.add(pivot);pivot.position.set(x,Y+2.87,-42.64)
+  pole(x,Y+1.64,42.64,.033,2.45,ink)
+  part(pivot,rail,metalMaterial,0,0,0).scale.set(.22,.27,.22)
+  part(pivot,new T.CylinderGeometry(.036,.189,4.5,12,1,true),new T.MeshBasicMaterial({color:Math.abs(x)>3?0x579dff:0xab45ff,transparent:true,opacity:.15,blending:T.AdditiveBlending,depthWrite:false}),0,-2.36,0)
+  room.spots.push(pivot)
+ }
+ finish()
+ g.traverse(m=>{if(m.isMesh&&m!==mirror&&m!==surf)m.layers.enable(6)})
+}
+
 function fitRoom(i,k,color,logo,side,z){
  const club=k%3===0||k===2, pool=!club&&k%2===0
  const level=club ? .44:.19
@@ -1382,7 +1543,7 @@ function fitRoom(i,k,color,logo,side,z){
  const {place,finish}=furnitureBatch(origin)
  const dye=club?0xc15367:pool?0x378783:0xbd7046
  const casino=i===7,velvet=i===5,underground=i===3||velvet||casino
- const rearPassage=underground||i===19||i===1
+ const rearPassage=underground||i===19||i===1||i===4
  const venue={rearPassage,casino,underground,velvet,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
@@ -1401,7 +1562,8 @@ function fitRoom(i,k,color,logo,side,z){
  if(rearPassage){
   box(-1.31,1.66,-9.02,5.38,3.32,.2,0x493953)
   box(3.79,1.66,-9.02,.42,3.32,.2,0x493953)
-  if(i===1)buildPalm(venue,solid)
+  if(i===4)buildMoon(venue,solid)
+  else if(i===1)buildPalm(venue,solid)
   else if(underground)buildBasement(venue)
   else{
    panel(2.47,2.68,-8.74,2.12,.52,sign('SPA ↑','#ffd390',2))
@@ -1466,7 +1628,7 @@ function fitRoom(i,k,color,logo,side,z){
   fixture(center,.58,7.12,7.4-cut,1.16,.78,0x573146)
   box(center,1.38,-7.12,7.57-cut,.1,.98,0xb49783)
   box(center,1.27,-6.71,7.42-cut,.042,.04,color,true)
-  const stools=rearPassage?[-3.26,-2.62,-1.98,-1.34,-.7,.72]:pool?[-3,-2,2,3]:[-3,-2,-1,1,2,3]
+  const stools=i===4?[-3,-2]:rearPassage?[-3.26,-2.62,-1.98,-1.34,-.7,.72]:pool?[-3,-2,2,3]:[-3,-2,-1,1,2,3]
   for(const j of stools){
    solid(j,5.96,.56,.57)
    shadow(j,level+.012,-5.96,.94,.82,.72)
@@ -1776,6 +1938,10 @@ function stockBar(venue,i){
   serve(12,dir*2.05,y,depth-.36);serve((i+(dir+1)*3)%12,dir*1.82,y,depth)
   serve(13,dir*2.05,y,depth+.36)
  }
+ if(venue.skyBar){
+  for(let j=0;j<10;j++)serve(j,2.25,roofY+1.105,28.5+j*.46)
+  for(const d of [34.62,36.65])serve(12,1.95,roofY+.646,d-.17)
+ }
  if(venue.yard)for(const d of [16.85,19.37])serve(12,-2.78,1.134,d-.93)
  if(venue.yard)for(let j=0;j<12;j++)serve(j,2.23,1.542,13.27+j*.56)
  if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,venue.rearPassage?-3.4+n*.32:(n-7)*.43,1.43,6.78)
@@ -1865,7 +2031,7 @@ for(let i=0;i<20;i++){
  origin.updateMatrix();scene.add(origin)
  const k=i<2?i+2:i===2?0:i===3?1:i
  const color=k===0?'#ffb933':k===2?'#ff162b':colors[k%6],height=8+(i*7%5)
- if(i!==1&&k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
+ if(i!==4&&i!==1&&k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
  box(0,0,-2,8,.38,4.8,0x54495b)
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
@@ -2527,7 +2693,7 @@ function nearestSeat(){
   const dx=seat.x-playerEye.x,dz=seat.z-playerEye.z
   const dist=dx*dx+dz*dz
   if(dist>seat.range*seat.range||dist>=score)continue
-  if(!seat.yard&&!seat.lounge&&seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
+  if(!seat.roof&&!seat.yard&&!seat.lounge&&seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
   if(!seat.nova&&!seat.sofa&&dx*Math.sin(seat.yaw)<0)continue
   score=dist;best=seat
  }
@@ -2857,6 +3023,12 @@ function updatePlayer(dt,dx,dz){
  // Pull in before the camera crosses a wall, counter, floor or ceiling.
  for(let d=.12;d<=3.12;d+=.1){
   const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
+  if(playerEye.x< -13.5&&venueAt(playerEye.x,playerEye.z)?.skyBar){
+   if(Math.abs(z+12)>3.68||x< -48.58||y<skyFloor(x,z)+.08||(!seated&&!clearScenery(x,z))||x> -14&&y>3.03){
+    limit=Math.max(0,d-.14);break
+   }
+   continue
+  }
   if(seated?.yard){
    if(Math.abs(z-4)>3.68||x<14||y<.56||y>3.8){limit=Math.max(0,d-.12);break}
    continue
@@ -4037,12 +4209,12 @@ function populateB1(room){
   n.resident.name='B1 '+kind+' '+variant
   troupe.push({n,x,d,yaw,phase,kind,variant,rest:n.limbs.map(l=>l.arm.rotation.z)})
  }
- if(room.lounge||room.yard){
+ if(room.lounge||room.yard||room.skyBar){
   function spawn(index,x,d,h,yaw,kind,variant){
    add(index,x,d,kind,variant)
    const member=troupe[troupe.length-1],n=member.n
    member.yaw=yaw
-   if(kind==="performer"||kind==="dj")n.resident.traverse(m=>{if(m.isSkinnedMesh)m.layers.enable(room.yard?5:room.volt?4:3)})
+   if(kind==="performer"||kind==="dj")n.resident.traverse(m=>{if(m.isSkinnedMesh)m.layers.enable(room.skyBar?6:room.yard?5:room.volt?4:3)})
    n.resident.position.y=h
    n.resident.rotation.y=yaw
    if(kind==='seated'){
@@ -4051,6 +4223,22 @@ function populateB1(room){
     if(n.footShadow)n.footShadow.visible=false
    }
    return n
+  }
+  if(room.skyBar){
+   const y=roofY
+   spawn(4,0,43.17,y+.43,0,'dj',2)
+   spawn(4,3.39,30.64,y+.01,-Math.PI/2,'staff',3)
+   for(const d of [34.62,36.65])spawn(d<36?5:6,3.04,d+.4,y+.52,-Math.PI/2,'seated',4)
+   for(let j=0;j<3;j++)for(let k=0;k<6;k++){
+    const id=j*6+k
+    spawn([5,4,6,2,3][id%5],(k-2.5)*1.08+.13*Math.sin(id),38.56+j*1.29+.11*Math.cos(id),y+.43,Math.PI+1.62*Math.sin(id*5),'dancer',id)
+   }
+   for(let i=0;i<2;i++){
+    const n=spawn(4+i,-2.84+i*1.24,32.58+i*.47,y-1.17,i? -1.95:1.19,'bather',i)
+    if(n.footShadow)n.footShadow.visible=false
+   }
+   room.troupe=troupe
+   return
   }
   if(room.yard){
    spawn(4,0,27,.65,0,'dj',2)
@@ -4137,7 +4325,7 @@ function populateB1(room){
  room.troupe=troupe
 }
 function animateB1(room,time,p){
- const live=room.lower.visible&&(room.lounge||room.yard||p.x>18)
+ const live=room.lower.visible&&(room.lounge||room.yard||room.skyBar||p.x>18)
  const beat=time*2*Math.PI*128/60
  for(const {n,x,d,yaw,phase,kind,variant,rest} of room.troupe){
   const actor=n.resident
@@ -4158,7 +4346,7 @@ function animateB1(room,time,p){
    piece.geometry=!boothCam&&gap<1.65?piece.userData.detail:piece.userData.far
   if(kind==='bather'){
    actor.visible=gap>.53
-   actor.position.y=-.73+.025*sway
+   actor.position.y=(room.skyBar?roofY-1.17:-.73)+.025*sway
    actor.rotation.y=yaw+.17*sway
    n.idleNPC(time+phase)
    for(const {arm,elbow} of n.limbs){arm.rotation.x=-.92+.14*sway;elbow.rotation.x=-.57}
@@ -4173,7 +4361,7 @@ function animateB1(room,time,p){
    for(const {arm,elbow} of n.limbs){arm.rotation.x=-.36;elbow.rotation.x=-1.19}
    continue
   }
-  if(room.casino&&kind!=='dancer'||(room.lounge||room.yard)&&(kind==='staff'||kind==='seated')){
+  if(room.casino&&kind!=='dancer'||(room.lounge||room.yard||room.skyBar)&&(kind==='staff'||kind==='seated')){
    actor.visible=gap>.45
    if(!actor.visible)continue
    const serving=kind==='staff'||kind==='dealer'
@@ -4267,6 +4455,11 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  await addHarpy()
+ populateB1(venues[4])
+ if(typeof location!=='undefined'&&location.hash==='#moon'){
+  playerEye.set(-1,1.61,venues[4].z);camera.rotation.set(-.04,Math.PI/2,0,'YXZ')
+  player.resident.rotation.y=-Math.PI/2;updatePlayer(0,0,0)
+ }
  populateB1(venues[1])
  if(typeof location!=='undefined'&&location.hash==='#palm'){
   playerEye.set(1.05,1.61,venues[1].z);camera.rotation.set(-.04,-Math.PI/2,0,'YXZ')
@@ -4510,6 +4703,7 @@ function updateCrowd(dt,time){
 }
 function palmPool(x,z){return x>18&&x<25&&z>2&&z<4.4}
 function clearAt(x,z){
+ if(skyPool(x,z)!==skyPool(playerEye.x,playerEye.z)&&(x< -33.12||z< -11.31||z> -8.68))return false
  if(palmPool(x,z)!==palmPool(playerEye.x,playerEye.z)&&(x>18.12||z<2.31||z>4.09))return false
  for(const {resident} of pedestrians)if(Math.hypot(x-resident.position.x,z-resident.position.z)<.49)return false
  return clearScenery(x,z)
@@ -4524,6 +4718,12 @@ function clearScenery(x,z){
  const local=room.side*(z-room.z)
  if(depth<-.46)return true
  if(room.underground&&depth>8.55)return room.casino?casinoRoute(local,depth):room.velvet?velvetRoute(local,depth):clubRoute(local,depth)
+ if(room.skyBar&&depth>8.55){
+  if(depth<26)return local>1.72&&local<3.24
+  if(depth>41.56||Math.abs(local)>3.54)return false
+  if(depth<26.23&&local<1.72)return false
+  return !room.obstacles.some(([l,r,f,b])=>local>l&&local<r&&depth>f&&depth<b)
+ }
  if(room.yard&&depth>8.55){
   if(depth<9.45)return local>1.68&&local<3.28
   if(depth>25.46||Math.abs(local)>3.49)return false
@@ -4557,7 +4757,8 @@ function movePlayer(dt){
  const rise=yardRise+vip+.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
  const below=room?.underground&&depth>8.55
  if(!seated){
-  if(inSpa(p.x,p.z))p.y=1.61+spaFloor(p.x-spaOriginX)
+  if(room?.skyBar&&depth>8.55)p.y=1.61+skyFloor(p.x,p.z)
+  else if(inSpa(p.x,p.z))p.y=1.61+spaFloor(p.x-spaOriginX)
   else if(below)p.y=1.61+(room.casino&&depth>=17?basementY:clubHeight(depth))
   else p.y=T.MathUtils.damp(p.y,1.61+rise,13,dt)
  }
@@ -4572,6 +4773,16 @@ function movePlayer(dt){
   })
   animateB1(xs,elapsed,p)
  }
+ }
+ const roof=venues[4]
+ roof.horizon.visible=roof.bay.visible=room===roof&&depth>10
+ roof.lower.visible=room===roof&&depth>19
+ roof.seaMirror.visible=room===roof&&depth>22
+ if(roof.lower.visible){
+  roof.tide.value=elapsed*1.75
+  roof.wave.offset.set(.032*Math.sin(elapsed),elapsed*.024)
+  roof.spots.forEach((o,i)=>{o.rotation.x=-.96+.24*Math.sin(elapsed+i);o.rotation.z=.48*Math.sin(elapsed*1.4+i)})
+  animateB1(roof,elapsed,p)
  }
  const yard=venues[1]
  yard.lower.visible=room===yard&&depth>3
@@ -4592,7 +4803,7 @@ function movePlayer(dt){
  pitButton.hidden=!pit
  if(pit)pitButton.textContent='Play '+pit.name+(compact?'':' [P]')
  const inside=room&&depth>0
- const title=room===yard&&inside?(depth<9?'PALM  /  POOL PARTY ↗ BACK RIGHT':palmPool(p.x,p.z)?'PALM  /  POOL • EXIT VIA STEPS':'PALM  /  BACKYARD POOL CLUB'):room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
+ const title=room===roof&&inside?(depth<9?'MOON  /  ROOFTOP ↗ BACK RIGHT':depth<25.7?'MOON  /  SKY BAR STAIRS':skyPool(p.x,p.z)?'MOON  /  POOL • EXIT VIA STEPS':'MOON  /  ROOFTOP SKY BAR'):room===yard&&inside?(depth<9?'PALM  /  POOL PARTY ↗ BACK RIGHT':palmPool(p.x,p.z)?'PALM  /  POOL • EXIT VIA STEPS':'PALM  /  BACKYARD POOL CLUB'):room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  updateVotives(p,elapsed)
@@ -4600,6 +4811,20 @@ function movePlayer(dt){
  if(inside){
   activeLight.position.set(room.side*9.3,2.8,room.z+(room.club?Math.cos(elapsed*.93)*.86:0))
   activeLight.color.set(room.club?room.color:0xffcd9b)
+ }
+ if(room===roof&&depth>8){
+  const y=roofY
+  activeLight.position.set(-35.46,y+2.18,roof.z-2.37);activeLight.color.set(0xffc890)
+  downlight.position.set(-44.9,y+4.6,roof.z)
+  downlight.target.position.set(-46.14,y+.57,roof.z+1.41*Math.sin(elapsed))
+  downlight.color.set(0xffecd6);downlight.intensity=32
+  signs.forEach((l,i)=>{
+   l.position.set(-5-[30.58,35.5,39.16,41.58][i],y+[.82,2.32,2.47,2.91][i],roof.z+[2,-2.03,2.15,-1.87][i])
+   l.color.set([0x20bfff,0xffbd7b,0x4b7aff,0xb055ff][i]);l.intensity=[6,8,14,11][i]
+  })
+  if(depth<26){
+   activeLight.position.set(p.x,p.y+1,p.z);activeLight.intensity=5
+  }
  }
  if(room===yard&&depth>8){
   activeLight.position.set(21,2.8,6.34);activeLight.color.set(0xffc170)
