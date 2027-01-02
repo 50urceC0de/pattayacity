@@ -1194,6 +1194,187 @@ function buildLounge(room,solid){
  g.add(mirror);room.mirror=mirror
 }
 
+// Backyard coordinates are relative to PALM's existing shop entrance.
+function buildPalm(room,solid){
+ const g=room.front
+ room.yard=true
+ room.lower=new T.Group();g.add(room.lower)
+ const {place,finish}=furnitureBatch(g)
+ const gold=0xffbf68,mint=0x49ffcb
+ const image=(name,u=1,v=1)=>photo('./assets/palm/'+name+'.webp',u,v)
+ const green=image('green',5,1),rock=image('rock'),tiles=image('tile',1,3)
+ const deck=new T.MeshPhongMaterial({map:image('deck',3,7),shininess:35,specular:0x99775a})
+ const stone=new T.MeshPhongMaterial({map:rock,shininess:50})
+ const cane=new T.MeshBasicMaterial({map:photo('./assets/nova/amber.webp',5,1)})
+ function floor(x,d,w,l,y,mat){
+  const m=panel(x,y,-d,w,l,null,-Math.PI/2)
+  m.material=mat;m.receiveShadow=true
+ }
+ const rod=(x,y,d,r,h,c)=>place(metalMaterial,x,y,-d,r*2,h,r*2,c)
+ const tealSign=sign('POOL PARTY','#59ffce',0)
+ panel(0,2.58,.19,2.15,.53,tealSign)
+ panel(2.53,2.72,-7,1.91,.52,tealSign)
+ panel(2.5,2.72,-9.24,1.94,.56,sign('EXIT','#59ffce',0)).rotation.y=Math.PI
+ for(const x of [1.42,3.54])box(x,1.66,-9,.065,2.49,.1,mint,true)
+ box(2.48,2.9,-9,2.18,.063,.1,mint,true)
+ box(0,5.68,-9.05,8,4.8,.24,0x37293a)
+ for(const s of [-1,1]){
+  box(3.97*s,2.13,-18.55,.09,5.8,19.1,0x18352b)
+  panel(s*3.91,2.53,-18.54,18.95,4.46,green).rotation.y=-s*Math.PI/2
+  box(3.85*s,.49,-18.6,.04,.04,18.7,gold,true)
+ }
+ box(0,2.46,-28,8,5.5,.25,0x09241b)
+ panel(0,2.84,-27.85,7.8,4.88,image('green',2)).material.color.set(0x456354)
+ // Open timber deck surrounds a recessed pool. Steps descend at the shop end.
+ floor(0,11,7.92,4,.44,deck)
+ floor(0,24,7.92,8,.44,deck)
+ floor(-3,16.5,2,7,.44,deck);floor(2.2,16.5,3.6,7,.44,deck)
+ floor(-.8,16.5,2.4,7,-.73,new T.MeshBasicMaterial({map:tiles}))
+ for(const x of [-2,.4]){
+  box(x,-.16,-16.5,.045,1.19,7,0x187e78)
+  box(x,.44,-16.5,.105,.032,7,0xe6dcc5)
+ }
+ box(-.8,-.16,-20,2.4,1.19,.05,0x187e78)
+ for(let j=0;j<6;j++){
+  const y=.44-.167*(j+1)
+  box(-.8,y-.1,-13.15-.3*j,2.39,.2,.3,0x52c5bb)
+  box(-.8,y,-13.02-.3*j,2.39,.018,.02,0xcaffeb,true)
+ }
+ for(const x of [-1.83,.23]){
+  const curve=new T.CatmullRomCurve3([[.44,12.64],[1.06,12.8],[.87,13.5],[.35,14.42],[-.54,14.64]].map(([y,d])=>new T.Vector3(x,y,-d)))
+  part(g,new T.TubeGeometry(curve,28,.031,8),metalMaterial,0,0,0)
+ }
+ const clock={value:0}
+ room.waterClock=clock
+ const surfaceMat=new T.ShaderMaterial({
+  uniforms:{tick:clock},transparent:true,depthWrite:false,side:T.DoubleSide,
+  vertexShader:`varying vec2 st; uniform float tick;
+   void main(){st=uv;vec3 p=position;p.z+=.013*sin(uv.x*24.+tick*2.)*cos(uv.y*54.-tick);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+  fragmentShader:`varying vec2 st; uniform float tick;
+   void main(){vec2 p=st*vec2(18.,54.);float t=tick*.78;
+    float a=sin(p.x+t+cos(p.y*1.31+t))+cos(p.y-t+sin(p.x*1.5-t));
+    float f=pow(max(0.,1.-abs(a)*.83),6.);
+    float b=pow(max(0.,sin(p.y*2.7+a*3.+t)),12.);
+    gl_FragColor=vec4(vec3(.005,.51,.46)+vec3(.52,.47,.38)*(f+.55*b),.45+.26*f);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`
+ })
+ const water=part(g,new T.PlaneGeometry(2.4,7,32,64),surfaceMat,-.8,.386,-16.5)
+ water.rotation.x=-Math.PI/2;water.renderOrder=2
+ const mirror=new Reflector(new T.PlaneGeometry(2.39,6.99),{textureWidth:compact?256:512,textureHeight:compact?192:384,multisample:0})
+ mirror.camera.layers.set(5)
+ if(!hdr)mirror.getRenderTarget().texture.type=T.UnsignedByteType
+ mirror.rotation.x=-Math.PI/2;mirror.position.set(-.8,.361,-16.5)
+ mirror.material.transparent=true;mirror.material.depthWrite=false
+ mirror.material.fragmentShader=mirror.material.fragmentShader.replace('color ), 1.0 );','color ), 0.52 );')
+ mirror.visible=false;room.waterMirror=mirror;g.add(mirror)
+ // Streams cascade over the rock lip into the left edge of the pool.
+ const boulder=new T.DodecahedronGeometry(.58,1)
+ for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+  const m=part(g,boulder,stone,-2.95,.63+j*.56,-12.66-i*.67)
+  m.scale.set(1.46,.83,.99);m.rotation.y=j*7+i
+ }
+ const foam=new T.MeshBasicMaterial({color:0xcafef4,transparent:true,opacity:.51,depthWrite:false})
+ room.falls=new T.InstancedMesh(rail,foam,128);g.add(room.falls)
+ solid(-2.95,13.6,1.79,2.91)
+ // Curved palm leaves are batched into one geometry per crown.
+ const pos=[],idx=[]
+ for(let i=0;i<16;i++){
+  const a=i*2.4,len=1.24+.59*Math.sin(i*4),h=.45+.35*Math.cos(i*3)
+  for(let j=0;j<=16;j++){
+   const t=j/16,w=.21*Math.sin(t*Math.PI)*(j%2?.69:1),r=t*len
+   for(const s of [-1,0,1]){
+    const n=pos.length/3
+    pos.push(Math.cos(a)*r+Math.sin(a)*s*w,h*Math.sin(t*2.8)-t*t*.62-Math.abs(s*w)*.69,Math.sin(a)*r-Math.cos(a)*s*w)
+    if(j&&s!==-1)idx.push(n-4,n-3,n,n,n-1,n-4)
+   }
+  }
+ }
+ const leaves=new T.BufferGeometry()
+ leaves.setAttribute('position',new T.Float32BufferAttribute(pos,3));leaves.setIndex(idx);leaves.computeVertexNormals()
+ const foliage=new T.MeshPhongMaterial({color:0x428335,side:T.DoubleSide,specular:0x79963d})
+ for(const [x,d] of [[-3.3,11.4],[3.27,11],[-3.52,15.24],[3.52,20.83],[-3.45,21.3],[3.46,26.8],[-3.46,26.8]]){
+  const h=3.7+.52*Math.sin(d*2)
+  for(let k=0;k<23;k++)rod(x,.48+k*h/23,d,.16-k*.002,h/22,k%2?0x795029:0x996543)
+  part(g,leaves,foliage,x,h+.45,-d).rotation.y=d
+  rod(x,.71,d,.39,.54,0x916841);solid(x,d,.66,.66)
+ }
+ for(const d of [16.85,19.37]){
+  const ivory=0xfde4bd
+  rod(-2.78,1.05,d-.93,.205,.168,0x856044)
+  place(hideMaterial,-3.24,.71,-d,1.08,.55,2.2,ivory)
+  place(hideMaterial,-3.69,1.17,-d,.22,.82,2.27,ivory)
+  for(const s of [-1,1]){
+   rod(-2.61,1.91,d+s*1.13,.046,2.91,0x8b5733)
+   place(hideMaterial,-3.32,1.15,-d+s*.89,.58,.41,.26,0x24bca6)
+  }
+  box(-3.2,3.38,-d,1.54,.12,2.42,0x946137)
+  box(-3.2,3.31,-d,1.46,.026,2.3,gold,true)
+  solid(-3.27,d,1.08,2.23)
+  seats.push({yard:true,sofa:true,x:5+d-.41,z:room.z-3.12,top:.99,yaw:0,range:1.25})
+ }
+ // Backlit bar with cane stools and hanging lamps.
+ const shelf=panel(3.82,1.99,-16.36,7.02,2.81,photo('./assets/xs/shelf.webp',2,1))
+ shelf.rotation.y=-Math.PI/2
+ box(2.56,.96,-16.36,.67,1.04,7.04,0x804327)
+ const face=panel(2.21,.96,-16.36,7,.96,null)
+ face.material=cane;face.rotation.y=-Math.PI/2
+ box(2.56,1.49,-16.36,.91,.104,7.15,0x124b43)
+ box(2.1,1.43,-16.36,.018,.023,7.15,gold,true)
+ solid(3.05,16.36,1.88,7.2)
+ for(let i=0;i<6;i++){
+  const d=13.48+i*1.14
+  rod(1.79,.84,d,.057,.78,0xbb823e);rod(1.79,1.23,d,.27,.14,0xf5c67d)
+  solid(1.79,d,.45,.45)
+  seats.push({yard:true,sofa:true,x:5+d,z:room.z+1.79,top:1.3,yaw:0,range:1.03})
+  rod(2.45,3.84,d,.014,1.68,0x392518)
+  part(g,new T.SphereGeometry(.23,16,12),new T.MeshBasicMaterial({color:gold,wireframe:true}),2.45,3,-d).scale.y=1.39
+  box(2.45,3,-d,.175,.29,.175,0xffebaf,true)
+ }
+ box(2.45,4.68,-16.36,.18,.18,7.36,0x71492f)
+ box(0,.54,-24.96,7.77,.2,5.96,0x613922)
+ floor(0,24.96,7.75,5.95,.648,deck)
+ box(0,.623,-21.975,7.72,.032,.037,gold,true)
+ box(0,1.19,-26.35,3.76,1.08,.73,0x102d24)
+ box(0,1.75,-26.35,3.87,.065,.79,gold,true)
+ for(const s of [-1,1]){
+  rod(s*.58,1.81,26.32,.23,.06,0x161728)
+  box(s*2.48,1.55,-26.24,.9,1.8,.9,0x16151a)
+  for(const h of [1.1,1.98])panel(s*2.48,h,-25.77,.74,.74,woofer)
+ }
+ const logo=paint(1024,384,c=>{
+  c.fillStyle='#062619';c.fillRect(0,0,1024,384);c.fillStyle='#fff1c6'
+  c.shadowBlur=17;c.shadowColor='#ffac41';c.font='bold 197px sans-serif';c.textAlign='center';c.fillText('PALM',512,325)
+  c.strokeStyle='#59ffbc';c.shadowColor='#20ff99';c.lineWidth=6
+  for(let i=0;i<8;i++){c.beginPath();c.moveTo(354+i*33,142-i*10);c.lineTo(437+i*25,75-i*6);c.lineTo(650,44);c.stroke()}
+ })
+ panel(0,3.57,-27.79,5.13,1.94,logo)
+ room.rays=[]
+ for(const d of [22.2,25.8]){
+  box(0,5.18,-d,8,.15,.18,0x201827)
+  for(const x of [-3,-1,1,3]){
+   const pivot=new T.Group();g.add(pivot);pivot.position.set(x,5.07,-d)
+   part(pivot,new T.CylinderGeometry(.033,.24,4.5,12,1,true),new T.MeshBasicMaterial({color:Math.abs(x)>2?0x09ebd9:0xa346ff,transparent:true,opacity:.18,blending:T.AdditiveBlending,depthWrite:false}),0,-2.25,0)
+   room.rays.push(pivot)
+  }
+ }
+ finish()
+ g.traverse(o=>{if(o.isMesh&&o!==mirror)o.layers.enable(5)})
+}
+function tickPalm(room,time){
+ room.waterClock.value=time
+ room.rays.forEach((p,i)=>{p.rotation.z=.53*Math.sin(time*1.4+i);p.rotation.x=.27*Math.cos(time+i)})
+ for(let i=0;i<128;i++){
+  const t=(time*.89+i*.618)%1
+  temp.position.set(-2.39+.83*t,2.36-1.92*t*t,-13.59+.71*Math.cos(i*17))
+  temp.rotation.z=Math.atan2(.83,3.84*t)
+  temp.scale.set(.015+i%4*.009,.24+t*.56,.028)
+  temp.updateMatrix();room.falls.setMatrixAt(i,temp.matrix)
+ }
+ temp.rotation.z=0;room.falls.instanceMatrix.needsUpdate=true
+}
+
 function fitRoom(i,k,color,logo,side,z){
  const club=k%3===0||k===2, pool=!club&&k%2===0
  const level=club ? .44:.19
@@ -1201,7 +1382,7 @@ function fitRoom(i,k,color,logo,side,z){
  const {place,finish}=furnitureBatch(origin)
  const dye=club?0xc15367:pool?0x378783:0xbd7046
  const casino=i===7,velvet=i===5,underground=i===3||velvet||casino
- const rearPassage=underground||i===19
+ const rearPassage=underground||i===19||i===1
  const venue={rearPassage,casino,underground,velvet,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
@@ -1220,7 +1401,8 @@ function fitRoom(i,k,color,logo,side,z){
  if(rearPassage){
   box(-1.31,1.66,-9.02,5.38,3.32,.2,0x493953)
   box(3.79,1.66,-9.02,.42,3.32,.2,0x493953)
-  if(underground)buildBasement(venue)
+  if(i===1)buildPalm(venue,solid)
+  else if(underground)buildBasement(venue)
   else{
    panel(2.47,2.68,-8.74,2.12,.52,sign('SPA ↑','#ffd390',2))
    panel(2.47,2.63,-6.12,2.1,.5,sign('BAAN MALI ↑','#ffd390',2))
@@ -1271,12 +1453,13 @@ function fitRoom(i,k,color,logo,side,z){
    box(j*.22,level+.13+h/2,-6.73,.13,h,.035,j%2?color:0xff92db,true)
   }
   for(const dir of [-1,1]){
+   if(i===1&&dir===1)continue
    fixture(dir*2.92,1,7.38,1.08,2,1.14,0x100e17)
    for(const y of [.56,1.44])panel(dir*2.92,level+y,-6.798,.79,.79,woofer).material.alphaTest=.4
    box(dir*.74,level+1.32,-7.25,1.03,.1,.62,0x171426)
    for(let j=0;j<6;j++)box(dir*(.4+.12*j),level+1.39,-7.14,.05,.03,.16,colors[j],true)
   }
-  panel(0,2.35,-8.88,4.63,1.43,logo)
+  panel(i===1?-.97:0,2.35,-8.88,4.63,1.43,logo)
  }else{
   const center=rearPassage?-1.23:0,cut=rearPassage?2.46:0
   panel(center,1.72,-8.9,7.73-cut,2.87,interior)
@@ -1593,6 +1776,8 @@ function stockBar(venue,i){
   serve(12,dir*2.05,y,depth-.36);serve((i+(dir+1)*3)%12,dir*1.82,y,depth)
   serve(13,dir*2.05,y,depth+.36)
  }
+ if(venue.yard)for(const d of [16.85,19.37])serve(12,-2.78,1.134,d-.93)
+ if(venue.yard)for(let j=0;j<12;j++)serve(j,2.23,1.542,13.27+j*.56)
  if(!venue.club)for(let n=0;n<drinks.length;n++)serve(n,venue.rearPassage?-3.4+n*.32:(n-7)*.43,1.43,6.78)
  if(venue.casino)for(let i=0;i<32;i++){
   const {x,d}=orbit(i*Math.PI/16,3.975)
@@ -1680,7 +1865,7 @@ for(let i=0;i<20;i++){
  origin.updateMatrix();scene.add(origin)
  const k=i<2?i+2:i===2?0:i===3?1:i
  const color=k===0?'#ffb933':k===2?'#ff162b':colors[k%6],height=8+(i*7%5)
- if(k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
+ if(i!==1&&k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
  box(0,0,-2,8,.38,4.8,0x54495b)
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
@@ -2342,7 +2527,7 @@ function nearestSeat(){
   const dx=seat.x-playerEye.x,dz=seat.z-playerEye.z
   const dist=dx*dx+dz*dz
   if(dist>seat.range*seat.range||dist>=score)continue
-  if(!seat.lounge&&seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
+  if(!seat.yard&&!seat.lounge&&seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
   if(!seat.nova&&!seat.sofa&&dx*Math.sin(seat.yaw)<0)continue
   score=dist;best=seat
  }
@@ -2672,6 +2857,10 @@ function updatePlayer(dt,dx,dz){
  // Pull in before the camera crosses a wall, counter, floor or ceiling.
  for(let d=.12;d<=3.12;d+=.1){
   const x=pivot.x+boom.x*d,y=pivot.y+boom.y*d,z=pivot.z+boom.z*d
+  if(seated?.yard){
+   if(Math.abs(z-4)>3.68||x<14||y<.56||y>3.8){limit=Math.max(0,d-.12);break}
+   continue
+  }
   if(seated?.nova){
    if(Math.hypot(x-45,z-venues[7].z-novaX)<4.25||y>basementY+5.5){limit=Math.max(0,d-.12);break}
    continue
@@ -2684,6 +2873,7 @@ function updatePlayer(dt,dx,dz){
    if(Math.abs(x)>13.6||Math.abs(z-venueAt(seated.x,seated.z).z)>3.55||y<.65||y>3.05){limit=Math.max(0,d-.12);break}
    continue
   }
+  if(playerEye.x>14.5&&venueAt(playerEye.x,playerEye.z)?.yard&&y<.52){limit=Math.max(0,d-.13);break}
   if(x>13.55&&venueAt(x,z)?.underground){
    const depth=x-5
    const ceiling=venueAt(x,z)?.casino&&depth>28.5?basementY+5.58:depth<17?clubHeight(depth)+2.77:basementY+3.87
@@ -3847,12 +4037,12 @@ function populateB1(room){
   n.resident.name='B1 '+kind+' '+variant
   troupe.push({n,x,d,yaw,phase,kind,variant,rest:n.limbs.map(l=>l.arm.rotation.z)})
  }
- if(room.lounge){
+ if(room.lounge||room.yard){
   function spawn(index,x,d,h,yaw,kind,variant){
    add(index,x,d,kind,variant)
    const member=troupe[troupe.length-1],n=member.n
    member.yaw=yaw
-   if(kind==="performer"||kind==="dj")n.resident.traverse(m=>{if(m.isSkinnedMesh)m.layers.enable(room.volt?4:3)})
+   if(kind==="performer"||kind==="dj")n.resident.traverse(m=>{if(m.isSkinnedMesh)m.layers.enable(room.yard?5:room.volt?4:3)})
    n.resident.position.y=h
    n.resident.rotation.y=yaw
    if(kind==='seated'){
@@ -3861,6 +4051,21 @@ function populateB1(room){
     if(n.footShadow)n.footShadow.visible=false
    }
    return n
+  }
+  if(room.yard){
+   spawn(4,0,27,.65,0,'dj',2)
+   spawn(5,3.26,16,.45,-Math.PI/2,'staff',1)
+   for(const d of [16.85,19.37])spawn(d<18?4:5,-3.13,d+.41,.99,Math.PI/2,'seated',3)
+   for(let j=0;j<3;j++)for(let k=0;k<6;k++){
+    const i=j*6+k
+    spawn([4,5,6,2,3][i%5],(k-2.5)*1.09+.15*Math.sin(i),22.7+j*1.13+.13*Math.cos(i),.66,Math.PI+1.58*Math.sin(i*3.4),'dancer',i)
+   }
+   for(let i=0;i<4;i++){
+    const n=spawn([4,5,6,4][i],i%2?-.12:-1.51,15.85+i*.96,-.73,i%2?-1.1:1.51,'bather',i)
+    if(n.footShadow)n.footShadow.visible=false
+   }
+   room.troupe=troupe
+   return
   }
   spawn(4,0,13.91,1.23,0,'dj',2)
   for(const side of [-1,1])spawn(5,side*(room.volt?.65:2.22),room.roundStage?.d??12.61,room.volt?.85:1.54,0,'performer',side+3)
@@ -3932,7 +4137,7 @@ function populateB1(room){
  room.troupe=troupe
 }
 function animateB1(room,time,p){
- const live=room.lower.visible&&(room.lounge||p.x>18)
+ const live=room.lower.visible&&(room.lounge||room.yard||p.x>18)
  const beat=time*2*Math.PI*128/60
  for(const {n,x,d,yaw,phase,kind,variant,rest} of room.troupe){
   const actor=n.resident
@@ -3951,6 +4156,14 @@ function animateB1(room,time,p){
   const gap=Math.hypot(p.x-room.side*(5+d+patrol),p.z-room.z-room.side*x)
   for(const piece of actor.children)if(piece.isSkinnedMesh)
    piece.geometry=!boothCam&&gap<1.65?piece.userData.detail:piece.userData.far
+  if(kind==='bather'){
+   actor.visible=gap>.53
+   actor.position.y=-.73+.025*sway
+   actor.rotation.y=yaw+.17*sway
+   n.idleNPC(time+phase)
+   for(const {arm,elbow} of n.limbs){arm.rotation.x=-.92+.14*sway;elbow.rotation.x=-.57}
+   continue
+  }
   if(room.lounge&&kind==='server'){
    actor.position.z=-d-patrol
    actor.rotation.y=Math.PI/2+1.57*Math.tanh(5*Math.cos(time*.54))
@@ -3960,7 +4173,7 @@ function animateB1(room,time,p){
    for(const {arm,elbow} of n.limbs){arm.rotation.x=-.36;elbow.rotation.x=-1.19}
    continue
   }
-  if(room.casino&&kind!=='dancer'||room.lounge&&(kind==='staff'||kind==='seated')){
+  if(room.casino&&kind!=='dancer'||(room.lounge||room.yard)&&(kind==='staff'||kind==='seated')){
    actor.visible=gap>.45
    if(!actor.visible)continue
    const serving=kind==='staff'||kind==='dealer'
@@ -4054,6 +4267,11 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  await addHarpy()
+ populateB1(venues[1])
+ if(typeof location!=='undefined'&&location.hash==='#palm'){
+  playerEye.set(1.05,1.61,venues[1].z);camera.rotation.set(-.04,-Math.PI/2,0,'YXZ')
+  player.resident.rotation.y=Math.PI/2;updatePlayer(0,0,0)
+ }
  populateB1(venues[0])
  if(typeof location!=='undefined'&&location.hash==='#volt'){
   playerEye.set(-1,1.61,venues[0].z);camera.rotation.set(-.02,Math.PI/2,0,'YXZ')
@@ -4290,7 +4508,9 @@ function updateCrowd(dt,time){
   npc.head.position.y=.005*npc.animatedParts[1].morphTargetInfluences[0]
  }
 }
+function palmPool(x,z){return x>18&&x<25&&z>2&&z<4.4}
 function clearAt(x,z){
+ if(palmPool(x,z)!==palmPool(playerEye.x,playerEye.z)&&(x>18.12||z<2.31||z>4.09))return false
  for(const {resident} of pedestrians)if(Math.hypot(x-resident.position.x,z-resident.position.z)<.49)return false
  return clearScenery(x,z)
 }
@@ -4304,6 +4524,11 @@ function clearScenery(x,z){
  const local=room.side*(z-room.z)
  if(depth<-.46)return true
  if(room.underground&&depth>8.55)return room.casino?casinoRoute(local,depth):room.velvet?velvetRoute(local,depth):clubRoute(local,depth)
+ if(room.yard&&depth>8.55){
+  if(depth<9.45)return local>1.68&&local<3.28
+  if(depth>25.46||Math.abs(local)>3.49)return false
+  return !room.obstacles.some(([l,r,f,b])=>local>l&&local<r&&depth>f&&depth<b)
+ }
  if(room.roundStage&&Math.hypot(local,depth-room.roundStage.d)<room.roundStage.r+.26)return false
  if(room.lounge&&depth<.56&&Math.abs(local)>1.53)return false
  if(depth>(room.lounge?12:8.58)||Math.abs(local)>3.52)return false
@@ -4328,7 +4553,8 @@ function movePlayer(dt){
  }
  const room=venueAt(p.x,p.z),depth=Math.abs(p.x)-5
  const vip=room?.lounge&&depth>1.4&&depth<8.6?.17*T.MathUtils.smoothstep(room.z-p.z,1.25,1.55):0
- const rise=vip+.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
+ const yardRise=room?.yard?(palmPool(p.x,p.z)?-1.17*T.MathUtils.clamp((depth-13)/1.8,0,1):.21*T.MathUtils.smoothstep(depth,21.75,22.25)):0
+ const rise=yardRise+vip+.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
  const below=room?.underground&&depth>8.55
  if(!seated){
   if(inSpa(p.x,p.z))p.y=1.61+spaFloor(p.x-spaOriginX)
@@ -4347,6 +4573,10 @@ function movePlayer(dt){
   animateB1(xs,elapsed,p)
  }
  }
+ const yard=venues[1]
+ yard.lower.visible=room===yard&&depth>3
+ yard.waterMirror.visible=room===yard&&depth>8.2
+ if(yard.lower.visible){tickPalm(yard,elapsed);animateB1(yard,elapsed,p)}
  const basement=venues[3]
  basement.lower.visible=room===basement&&depth>0
  if(basement.lower.visible)basement.beams.forEach((beam,i)=>{
@@ -4362,7 +4592,7 @@ function movePlayer(dt){
  pitButton.hidden=!pit
  if(pit)pitButton.textContent='Play '+pit.name+(compact?'':' [P]')
  const inside=room&&depth>0
- const title=room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
+ const title=room===yard&&inside?(depth<9?'PALM  /  POOL PARTY ↗ BACK RIGHT':palmPool(p.x,p.z)?'PALM  /  POOL • EXIT VIA STEPS':'PALM  /  BACKYARD POOL CLUB'):room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  updateVotives(p,elapsed)
@@ -4370,6 +4600,16 @@ function movePlayer(dt){
  if(inside){
   activeLight.position.set(room.side*9.3,2.8,room.z+(room.club?Math.cos(elapsed*.93)*.86:0))
   activeLight.color.set(room.club?room.color:0xffcd9b)
+ }
+ if(room===yard&&depth>8){
+  activeLight.position.set(21,2.8,6.34);activeLight.color.set(0xffc170)
+  downlight.position.set(28.7,4.91,4)
+  downlight.target.position.set(29.6,.7,4+Math.sin(elapsed)*1.86)
+  downlight.color.set(0xffddbd);downlight.intensity=33
+  signs.forEach((l,i)=>{
+   l.position.set(18.5+3.82*i,i<2?1.4:3.24,4+[-1.38,-.51,-2.67,1.46][i])
+   l.color.set([0x4affef,0x13dfff,0xffb153,0x934bff][i]);l.intensity=i<2?5:14
+  })
  }
  if(room?.volt&&inside){
   activeLight.position.set(-9.6,2.74,room.z+2)
