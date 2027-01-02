@@ -1231,6 +1231,222 @@ function buildLounge(room,solid){
 }
 
 // Backyard coordinates are relative to PALM's existing shop entrance.
+function roomPalmCrown(){
+ // Curved palm leaves are batched into one geometry per crown.
+ const pos=[],idx=[]
+ for(let i=0;i<16;i++){
+  const a=i*2.4,len=1.24+.59*Math.sin(i*4),h=.45+.35*Math.cos(i*3)
+  for(let j=0;j<=16;j++){
+   const t=j/16,w=.21*Math.sin(t*Math.PI)*(j%2?.69:1),r=t*len
+   for(const s of [-1,0,1]){
+    const n=pos.length/3
+    pos.push(Math.cos(a)*r+Math.sin(a)*s*w,h*Math.sin(t*2.8)-t*t*.62-Math.abs(s*w)*.69,Math.sin(a)*r-Math.cos(a)*s*w)
+    if(j&&s!==-1)idx.push(n-4,n-3,n,n,n-1,n-4)
+   }
+  }
+ }
+ const leaves=new T.BufferGeometry()
+ leaves.setAttribute('position',new T.Float32BufferAttribute(pos,3));leaves.setIndex(idx);leaves.computeVertexNormals()
+ const foliage=new T.MeshPhongMaterial({color:0x428335,side:T.DoubleSide,specular:0x79963d})
+ return {leaves,foliage}
+}
+// TIDE extends into the open space behind the next storefront, keeping MOON's wall clear.
+function buildTide(room,solid){
+ const g=room.front
+ room.beach=true
+ room.lower=new T.Group();g.add(room.lower)
+ const {place,finish}=furnitureBatch(g)
+ const gold=0xffbd65,cream=0xffe4bf,bark=0x976033
+ const art=(s,u=1,v=1)=>photo('./assets/tide/'+s+'.webp',u,v)
+ const rod=(x,y,d,r,h,c)=>place(metalMaterial,x,y,-d,2*r,h,2*r,c)
+ const guide=sign('BEACH ↗','#63ffed',0)
+ panel(0,2.61,.19,2.15,.53,guide)
+ panel(2.59,2.69,-7.02,1.94,.54,guide)
+ panel(2.48,2.74,-9.21,2.03,.55,sign('EXIT','#ffce82',0)).rotation.y=Math.PI
+ box(0,6.36,-9.15,8,6.14,.27,0x322637)
+ for(const x of [1.42,3.55])box(x,1.69,-9,.046,2.55,.1,gold,true)
+ const sand=art('sand',8,12)
+ const beach=panel(4,.408,-23.4,16,22.2,sand,-Math.PI/2)
+ beach.material=new T.MeshPhongMaterial({map:sand,bumpMap:sand,bumpScale:.015,color:0xd5bbab})
+ beach.receiveShadow=true
+ const boards=photo('./assets/palm/deck.webp',1,12)
+ panel(2.63,.443,-19.91,1.65,21.85,boards,-Math.PI/2).material.color.set(0xc39881)
+ box(0,.196,-10.71,8,.42,3.46,bark)
+ const green=photo('./assets/palm/green.webp',7,1)
+ for(const x of [-3.91,11.91]){
+  panel(x,2.2,-22.1,20.5,3.8,green).rotation.y=x<0?Math.PI/2:-Math.PI/2
+  box(x,1.03,-22.1,.08,1.26,20.4,0x31452c)
+ }
+ panel(7.93,2.29,-12.36,8,4,green).rotation.y=Math.PI
+ const straw=new T.MeshPhongMaterial({map:art('straw',5,1),side:T.DoubleSide})
+ const bamboo=art('bamboo',6,1)
+ const lantern=new T.MeshBasicMaterial({color:0xffda94})
+ const bulb=new T.SphereGeometry(.058,8,6)
+ const cable=new T.MeshBasicMaterial({color:0x312322})
+ for(const d of [14,20.6,26.2]){
+  const path=[]
+  for(let j=0;j<=28;j++){
+   const x=-3.4+j*.51,y=4.98-1.36*Math.sin(Math.PI*j/28)
+   path.push(new T.Vector3(x,y,-d))
+   place(metalMaterial,x,y-.095,-d,.085,.152,.085,0xffdb81)
+  }
+  part(g,new T.TubeGeometry(new T.CatmullRomCurve3(path),32,.012,5),cable,0,0,0)
+  for(const x of [-3.4,10.88])rod(x,2.68,d,.062,4.64,bark)
+ }
+ for(let i=0;i<9;i++)for(const x of [1.72,3.54]){
+  const d=11.2+2.28*i
+  rod(x,.62,d,.042,.41,bark)
+  rod(x,.86,d,.108,.25,gold)
+  box(x,.87,-d,.153,.18,.153,0xffdf8c,true)
+  spill(x,.457,-d,1.48,1.48,0xffaf54,true)
+ }
+ // Bar hut with an overhanging thatch canopy.
+ panel(8.1,2,-16.78,6.34,2.92,photo('./assets/xs/shelf.webp',2,1)).rotation.y=-Math.PI/2
+ box(6.02,.96,-16.8,.82,1.06,6.44,bark)
+ panel(5.59,.95,-16.8,6.44,1.02,bamboo).rotation.y=-Math.PI/2
+ box(6,1.51,-16.8,1.04,.104,6.61,0x503122)
+ box(5.46,1.44,-16.8,.025,.022,6.53,gold,true)
+ for(const x of [5.55,8.23])for(const d of [13.56,20])rod(x,2.03,d,.074,3.26,bark)
+ part(g,new T.CylinderGeometry(.37,1,1.27,4,1,false,Math.PI/4),straw,6.94,4.03,-16.8).scale.set(3.38,1,5.71)
+ solid(6.9,16.8,2.94,6.7)
+ for(let i=0;i<5;i++){
+  const d=14.24+1.27*i
+  rod(5.04,.84,d,.065,.84,bark);rod(5.04,1.236,d,.29,.14,0xd99048)
+  part(g,bulb,lantern,5.89,2.93,-d).scale.set(3,4,3)
+  rod(5.89,3.42,d,.015,.68,bark)
+  solid(5.04,d,.48,.48)
+  seats.push({tide:true,sofa:true,x:-5-d,z:room.z-5.04,top:1.307,yaw:Math.PI,range:1.14})
+ }
+ // Rough stone fire ring, tapered flame tongues and lounge seating.
+ const rock=new T.MeshPhongMaterial({map:photo('./assets/palm/rock.webp')})
+ const pebble=new T.DodecahedronGeometry(.215)
+ for(let j=0;j<19;j++){
+  const a=j*2*Math.PI/19
+  part(g,pebble,rock,-.52+.88*Math.cos(a),.597,-16.61+.88*Math.sin(a)).rotation.y=a
+ }
+ solid(-.52,16.61,2.04,2.04)
+ room.flames=[]
+ const flameGeo=new T.ConeGeometry(.17,1,7)
+ const fire=[0xff5909,0xffb72e,0xffec89].map(color=>new T.MeshBasicMaterial({color,transparent:true,opacity:.82,depthWrite:false,blending:T.AdditiveBlending}))
+ for(let j=0;j<15;j++){
+  const a=j*2.4,r=.58*Math.sqrt(j/15)
+  const x=-.52+r*Math.cos(a),z=-16.61+r*Math.sin(a)
+  room.flames.push(part(g,flameGeo,fire[j%3],x,.91,z))
+  place(frameMaterial,x,.57,z,.15,.18,.64,0x4b2612)
+ }
+ for(const d of [16.61,20.81,23.69]){
+  place(hideMaterial,-2.84,.66,-d,1.18,.5,2.51,cream)
+  place(hideMaterial,-3.33,1.16,-d,.245,.9,2.55,cream)
+  solid(-2.84,d,1.16,2.52)
+  if(d>19){
+   for(const x of [-3.61,-.77])for(const s of [-1,1]){
+    rod(x,1.89,d+s*1.27,.043,2.99,bark)
+    place(hideMaterial,x,1.95,-d+s*1.12,.13,2.75,.22,cream)
+   }
+   part(g,new T.CylinderGeometry(.42,1,.81,4,1,false,Math.PI/4),straw,-2.2,3.75,-d).scale.set(2.43,1,2.16)
+  }
+  rod(-2.07,.72,d-.98,.21,.59,bark)
+  seats.push({tide:true,sofa:true,x:-5-d+.42,z:room.z+2.78,top:.91,yaw:0,range:1.35})
+ }
+ for(const d of [14.57,18.65]){
+  place(hideMaterial,-.62,.675,-d,2.59,.52,.89,cream)
+  solid(-.62,d,2.55,.88)
+ }
+ // Palms and suspended woven hammock.
+ const crown=roomPalmCrown()
+ for(const [x,d] of [[-3.12,13.8],[-3.23,19],[.1,21.4],[.1,24.32],[9.6,14.4],[10.8,21.8],[10.95,29.3],[-3.45,31]]){
+  const h=4.5+.62*Math.sin(d)
+  for(let j=0;j<21;j++)rod(x,.49+j*h/21,d,.175-j*.002,h/20,j%2?bark:0x73451d)
+  part(g,crown.leaves,crown.foliage,x,h+.42,-d).rotation.y=d
+  solid(x,d,.29,.29)
+ }
+ const sling=new T.PlaneGeometry(1.05,2.91,10,22),p=sling.attributes.position
+ for(let i=0;i<p.count;i++){
+  const a=p.getY(i)/1.46,b=p.getX(i)
+  p.setXYZ(i,b*(1-.92*a*a),a*a*.86+b*b*.85,a*1.46)
+ }
+ sling.computeVertexNormals()
+ part(g,sling,new T.MeshPhongMaterial({color:cream,side:T.DoubleSide}),.1,1.05,-22.86)
+ solid(.1,22.86,.89,2.72)
+ // DJ riser and dance deck.
+ box(7.87,.468,-25.59,6.73,.125,7.45,0x5d413a)
+ box(7.87,.83,-28.43,6.73,.61,1.72,0x141a22)
+ box(7.87,1.68,-28.02,3.55,1.1,.56,0x151921)
+ box(7.87,1.1,-27.54,6.72,.044,.032,0xff5633,true)
+ panel(7.87,3.36,-29.25,6.72,4.55,sign('TIDE','#34ffef',0))
+ solid(7.87,28.43,6.75,1.74)
+ room.lasers=[]
+ for(const x of [4.54,11.19]){
+  rod(x,3.02,29.3,.1,5.31,0x242427)
+  for(const y of [1.79,2.76]){
+   box(x,y,-27.99,.78,.98,.85,0x191924)
+   panel(x,y,-27.54,.68,.68,woofer)
+  }
+  for(let j=0;j<3;j++){
+   const pivot=new T.Group();g.add(pivot);pivot.position.set(x,5.23,-28+j*.45)
+   part(pivot,new T.CylinderGeometry(.045,.29,6.32,12,1,true),new T.MeshBasicMaterial({color:j===1?0xff4823:0x10ebff,transparent:true,opacity:.16,blending:T.AdditiveBlending,depthWrite:false}),0,-3.19,0)
+   room.lasers.push(pivot)
+  }
+ }
+ // Beach volleyball rally.
+ for(const x of [-3.45,1.16])rod(x,1.76,28.33,.044,2.72,bark)
+ for(let j=0;j<=24;j++)rod(-3.45+4.61*j/24,2.57,28.33,.008,.88,cream)
+ for(let j=0;j<=6;j++)box(-1.145,2.13+j*.147,-28.33,4.61,j===6?.044:.012,.015,cream)
+ solid(-1.145,28.33,4.61,.04)
+ room.volley=part(g,new T.SphereGeometry(.135,20,14),new T.MeshPhongMaterial({color:0xffde5b}),-1,3,-28)
+ // Rolling shore with highlights where waves break.
+ const swell=art('surf',14,12)
+ const sea=new T.PlaneGeometry(90,70,104,128)
+ room.surfTime={value:0}
+ const mat=new T.ShaderMaterial({
+  uniforms:{tick:room.surfTime,seaMap:{value:swell}},
+  vertexShader:`uniform float tick;
+   varying vec2 coast;
+   varying float lift;
+   void main(){
+    coast=vec2(position.x,35.-position.y);
+    vec3 p=position;
+    lift=.124*sin(2.*coast.y+2.3*tick+.48*p.x)+.044*cos(tick*4.+coast.y*3.-p.x);
+    p.z+=lift;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+   }`,
+  fragmentShader:`uniform float tick;
+   uniform sampler2D seaMap;
+   varying vec2 coast;
+   varying float lift;
+   void main(){
+    vec2 p=coast*.16;
+    vec3 water=texture2D(seaMap,p+vec2(.006,.066)*tick).rgb;
+    vec3 ripples=texture2D(seaMap,p.yx*.69+vec2(.074,-.012)*tick).rgb;
+    float distanceFade=smoothstep(1.,29.,coast.y);
+    float foam=smoothstep(.064,.168,lift+.12*ripples.g)*(1.-smoothstep(1.,7.,coast.y));
+    vec3 color=mix(water*.54+ripples*.19,vec3(.001,.014,.061)+water*.085,distanceFade);
+    color+=vec3(.56,.76,.81)*foam;
+    gl_FragColor=vec4(color,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`
+ })
+ room.surf=part(g,sea,mat,4,.35,-68)
+ room.surf.rotation.x=-Math.PI/2
+ room.surf.frustumCulled=false
+ room.skyline=panel(4,7.6,-99,191,65,photo('./assets/moon/bay.webp'))
+ room.skyline.material.color.setScalar(.64)
+ room.skyline.visible=room.surf.visible=false
+ finish()
+}
+function tideTick(r,t){
+ const u=(t/1.65)%2,v=u<1?u:2-u
+ r.volley.position.set(-1.73+1.23*v,2.71+5.9*v*(1-v),-26.25-4.16*v)
+ r.flames.forEach((m,i)=>{
+  const h=(1.32-.048*i)*(.81+.22*Math.sin(t*11+i)+.17*Math.sin(t*17+i*7))
+  m.scale.y=h;m.position.y=.59+h/2;m.rotation.z=.23*Math.sin(t*6+i)
+ })
+ r.lasers.forEach((m,i)=>{m.rotation.x=-.85+.22*Math.cos(t+i);m.rotation.z=(i<3?1:-1)*(.6+.31*Math.sin(t*1.5+i))})
+ r.surfTime.value=t
+ r.surf.position.z=-68+.47*Math.sin(1.5*t)
+}
+
 function buildPalm(room,solid){
  const g=room.front
  room.yard=true
@@ -1314,22 +1530,7 @@ function buildPalm(room,solid){
  const foam=new T.MeshBasicMaterial({color:0xcafef4,transparent:true,opacity:.51,depthWrite:false})
  room.falls=new T.InstancedMesh(rail,foam,128);g.add(room.falls)
  solid(-2.95,13.6,1.79,2.91)
- // Curved palm leaves are batched into one geometry per crown.
- const pos=[],idx=[]
- for(let i=0;i<16;i++){
-  const a=i*2.4,len=1.24+.59*Math.sin(i*4),h=.45+.35*Math.cos(i*3)
-  for(let j=0;j<=16;j++){
-   const t=j/16,w=.21*Math.sin(t*Math.PI)*(j%2?.69:1),r=t*len
-   for(const s of [-1,0,1]){
-    const n=pos.length/3
-    pos.push(Math.cos(a)*r+Math.sin(a)*s*w,h*Math.sin(t*2.8)-t*t*.62-Math.abs(s*w)*.69,Math.sin(a)*r-Math.cos(a)*s*w)
-    if(j&&s!==-1)idx.push(n-4,n-3,n,n,n-1,n-4)
-   }
-  }
- }
- const leaves=new T.BufferGeometry()
- leaves.setAttribute('position',new T.Float32BufferAttribute(pos,3));leaves.setIndex(idx);leaves.computeVertexNormals()
- const foliage=new T.MeshPhongMaterial({color:0x428335,side:T.DoubleSide,specular:0x79963d})
+ const {leaves,foliage}=roomPalmCrown()
  for(const [x,d] of [[-3.3,11.4],[3.27,11],[-3.52,15.24],[3.52,20.83],[-3.45,21.3],[3.46,26.8],[-3.46,26.8]]){
   const h=3.7+.52*Math.sin(d*2)
   for(let k=0;k<23;k++)rod(x,.48+k*h/23,d,.16-k*.002,h/22,k%2?0x795029:0x996543)
@@ -1580,7 +1781,7 @@ function fitRoom(i,k,color,logo,side,z){
  const {place,finish}=furnitureBatch(origin)
  const dye=club?0xc15367:pool?0x378783:0xbd7046
  const casino=i===7,velvet=i===5,underground=i===3||velvet||casino
- const rearPassage=underground||i===19||i===1||i===4
+ const rearPassage=underground||i===19||i===1||i===4||i===6
  const venue={rearPassage,casino,underground,velvet,front:origin,instances:new T.Group(),side,z,name:names[k],club,pool,color,obstacles}
  venues.push(venue)
  scene.add(venue.instances)
@@ -1600,6 +1801,7 @@ function fitRoom(i,k,color,logo,side,z){
   box(-1.31,1.66,-9.02,5.38,3.32,.2,0x493953)
   box(3.79,1.66,-9.02,.42,3.32,.2,0x493953)
   if(i===4)buildMoon(venue,solid)
+  else if(i===6)buildTide(venue,solid)
   else if(i===1)buildPalm(venue,solid)
   else if(underground)buildBasement(venue)
   else{
@@ -1652,13 +1854,13 @@ function fitRoom(i,k,color,logo,side,z){
    box(j*.22,level+.13+h/2,-6.73,.13,h,.035,j%2?color:0xff92db,true)
   }
   for(const dir of [-1,1]){
-   if(i===1&&dir===1)continue
+   if((i===1||i===6)&&dir===1)continue
    fixture(dir*2.92,1,7.38,1.08,2,1.14,0x100e17)
    for(const y of [.56,1.44])panel(dir*2.92,level+y,-6.798,.79,.79,woofer).material.alphaTest=.4
    box(dir*.74,level+1.32,-7.25,1.03,.1,.62,0x171426)
    for(let j=0;j<6;j++)box(dir*(.4+.12*j),level+1.39,-7.14,.05,.03,.16,colors[j],true)
   }
-  panel(i===1?-.97:0,2.35,-8.88,4.63,1.43,logo)
+  panel(i===1||i===6?-.97:0,2.35,-8.88,4.63,1.43,logo)
  }else{
   const center=rearPassage?-1.23:0,cut=rearPassage?2.46:0
   panel(center,1.72,-8.9,7.73-cut,2.87,interior)
@@ -1975,6 +2177,10 @@ function stockBar(venue,i){
   serve(12,dir*2.05,y,depth-.36);serve((i+(dir+1)*3)%12,dir*1.82,y,depth)
   serve(13,dir*2.05,y,depth+.36)
  }
+ if(venue.beach){
+  for(let j=0;j<10;j++)serve(j,5.62,1.562,14.07+j*.57)
+  for(const d of [16.61,20.81,23.69])serve(12,-2.07,1.015,d-.98)
+ }
  if(venue.skyBar){
   for(let j=0;j<10;j++)serve(j,2.25,roofY+1.105,28.5+j*.46)
   for(const d of [34.62,36.65])serve(12,1.95,roofY+.646,d-.17)
@@ -2068,7 +2274,7 @@ for(let i=0;i<20;i++){
  origin.updateMatrix();scene.add(origin)
  const k=i<2?i+2:i===2?0:i===3?1:i
  const color=k===0?'#ffb933':k===2?'#ff162b':colors[k%6],height=8+(i*7%5)
- if(i!==4&&i!==1&&k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
+ if(i!==6&&i!==4&&i!==1&&k!==0&&k!==2)box(0,height/2+(i===19?7.6:i===3||i===5||i===7?3.23:1),-10.6,8,height,3.2,0x352338)
  box(0,0,-2,8,.38,4.8,0x54495b)
  box(0,.09,.54,8,.18,.3,0x706478)
  box(0,.191,.406,8,.035,.04,color,true)
@@ -2782,7 +2988,7 @@ function nearestSeat(){
   const dx=seat.x-playerEye.x,dz=seat.z-playerEye.z
   const dist=dx*dx+dz*dz
   if(dist>seat.range*seat.range||dist>=score)continue
-  if(!seat.roof&&!seat.yard&&!seat.lounge&&seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
+  if(!seat.tide&&!seat.roof&&!seat.yard&&!seat.lounge&&seat.sofa&&dz*Math.cos(seat.yaw)>0)continue
   if(!seat.nova&&!seat.sofa&&dx*Math.sin(seat.yaw)<0)continue
   score=dist;best=seat
  }
@@ -3118,6 +3324,10 @@ function updatePlayer(dt,dx,dz){
    }
    continue
   }
+  if(seated?.tide){
+   if(z> -16.3||z< -31.5||y<.56||y>3.12){limit=Math.max(0,d-.12);break}
+   continue
+  }
   if(seated?.yard){
    if(Math.abs(z-4)>3.68||x<14||y<.56||y>3.8){limit=Math.max(0,d-.12);break}
    continue
@@ -3400,6 +3610,7 @@ const venueLabel=document.createElement('div')
 venueLabel.style.cssText='position:fixed;left:5%;top:calc(6% + 51px);font:600 12px system-ui;color:white;text-shadow:0 1px 4px black;pointer-events:none'
 document.body.append(venueLabel)
 function venueAt(x,z){
+ if(x< -17.36&&z< -16&&z> -32)return venues[6]
  if((x>=33.1&&z< -3.7&&z> -31.3)||(x>=22.15&&z< -16.01&&z> -24))return venues[7]
  if(Math.abs(x)<4.3)return null
  const row=Math.floor((8-z)/8)
@@ -4298,7 +4509,7 @@ function populateB1(room){
   n.resident.name='B1 '+kind+' '+variant
   troupe.push({n,x,d,yaw,phase,kind,variant,rest:n.limbs.map(l=>l.arm.rotation.z)})
  }
- if(room.lounge||room.yard||room.skyBar){
+ if(room.lounge||room.yard||room.skyBar||room.beach){
   function spawn(index,x,d,h,yaw,kind,variant){
    add(index,x,d,kind,variant)
    const member=troupe[troupe.length-1],n=member.n
@@ -4312,6 +4523,19 @@ function populateB1(room){
     if(n.footShadow)n.footShadow.visible=false
    }
    return n
+  }
+  if(room.beach){
+   spawn(4,7.87,28.72,1.14,0,'dj',2)
+   spawn(4,7.02,16.8,.42,-Math.PI/2,'staff',3)
+   for(const d of [16.61,20.81,23.69])spawn(d===20.81?4:5,-2.78,d+.43,.91,Math.PI/2,'seated',3)
+   for(const d of [14.57,18.65])for(const x of [-1.22,-.14])spawn(x< -1?6:4,x,d,.94,d<16?Math.PI:0,'seated',d<16?1:2)
+   for(let j=0;j<4;j++)for(let k=0;k<5;k++){
+    const i=j*5+k
+    spawn([4,5,6,3,2][(i+j)%5],5.39+k*1.23+.16*Math.sin(i),22.55+j*1.31+.18*Math.cos(i),.54,Math.PI+1.52*Math.sin(i*4),'dancer',i)
+   }
+   for(let i=0;i<4;i++)spawn([4,6,5,3][i],[-1.73,-.50,.32,-2.41][i],i%2?30.7:25.96,.42,i%2?0:Math.PI,'volley',i)
+   room.troupe=troupe
+   return
   }
   if(room.skyBar){
    const y=roofY
@@ -4414,7 +4638,7 @@ function populateB1(room){
  room.troupe=troupe
 }
 function animateB1(room,time,p){
- const live=room.lower.visible&&(room.lounge||room.yard||room.skyBar||p.x>18)
+ const live=room.lower.visible&&(room.lounge||room.yard||room.skyBar||room.beach||p.x>18)
  const beat=time*2*Math.PI*128/60
  for(const {n,x,d,yaw,phase,kind,variant,rest} of room.troupe){
   const actor=n.resident
@@ -4433,6 +4657,15 @@ function animateB1(room,time,p){
   const gap=Math.hypot(p.x-room.side*(5+d+patrol),p.z-room.z-room.side*x)
   for(const piece of actor.children)if(piece.isSkinnedMesh)
    piece.geometry=!boothCam&&gap<1.65?piece.userData.detail:piece.userData.far
+  if(kind==='volley'){
+   const reach=Math.pow(Math.max(0,Math.cos(time*Math.PI/1.65+variant*Math.PI)),variant<2?10:3)
+   actor.visible=gap>.5
+   actor.position.y=.42+reach*(variant<2?.29:.024)
+   actor.rotation.y=yaw+.12*sway
+   n.idleNPC(time+phase)
+   for(const {arm,elbow} of n.limbs){arm.rotation.x=-.49-reach*(variant<2?2.42:.54);elbow.rotation.x=-.38}
+   continue
+  }
   if(kind==='bather'){
    actor.visible=gap>.53
    actor.position.y=(room.skyBar?roofY-1.17:-.73)+.025*sway
@@ -4450,7 +4683,7 @@ function animateB1(room,time,p){
    for(const {arm,elbow} of n.limbs){arm.rotation.x=-.36;elbow.rotation.x=-1.19}
    continue
   }
-  if(room.casino&&kind!=='dancer'||(room.lounge||room.yard||room.skyBar)&&(kind==='staff'||kind==='seated')){
+  if(room.casino&&kind!=='dancer'||(room.lounge||room.yard||room.skyBar||room.beach)&&(kind==='staff'||kind==='seated')){
    actor.visible=gap>.45
    if(!actor.visible)continue
    const serving=kind==='staff'||kind==='dealer'
@@ -4544,6 +4777,11 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  await addHarpy()
+ populateB1(venues[6])
+ if(typeof location!=='undefined'&&location.hash==='#tide'){
+  playerEye.set(-1,1.61,venues[6].z);camera.rotation.set(-.04,Math.PI/2,0,'YXZ')
+  player.resident.rotation.y=-Math.PI/2;updatePlayer(0,0,0)
+ }
  populateB1(venues[4])
  if(typeof location!=='undefined'&&location.hash==='#moon'){
   playerEye.set(-1,1.61,venues[4].z);camera.rotation.set(-.04,Math.PI/2,0,'YXZ')
@@ -4807,6 +5045,11 @@ function clearScenery(x,z){
  const local=room.side*(z-room.z)
  if(depth<-.46)return true
  if(room.underground&&depth>8.55)return room.casino?casinoRoute(local,depth):room.velvet?velvetRoute(local,depth):clubRoute(local,depth)
+ if(room.beach&&depth>8.55){
+  if(depth<9.45)return local>1.68&&local<3.28
+  if(depth>34.1||local< -3.52||local>(depth<12.72?3.52:11.5))return false
+  return !room.obstacles.some(([l,r,f,b])=>local>l&&local<r&&depth>f&&depth<b)
+ }
  if(room.skyBar&&depth>8.55){
   if(depth<26)return local>1.72&&local<3.24
   if(depth>41.56||Math.abs(local)>3.54)return false
@@ -4843,7 +5086,8 @@ function movePlayer(dt){
  const room=venueAt(p.x,p.z),depth=Math.abs(p.x)-5
  const vip=room?.lounge&&depth>1.4&&depth<8.6?.17*T.MathUtils.smoothstep(room.z-p.z,1.25,1.55):0
  const yardRise=room?.yard?(palmPool(p.x,p.z)?-1.17*T.MathUtils.clamp((depth-13)/1.8,0,1):.21*T.MathUtils.smoothstep(depth,21.75,22.25)):0
- const rise=yardRise+vip+.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
+ const sandRise=room?.beach&&depth>12.4?(depth>21.86&&depth<29.32&&room.z-p.z>4.5&&room.z-p.z<11.24?.09:depth<30.8&&Math.abs(room.z-p.z-2.63)<.83?0:-.032):0
+ const rise=sandRise+yardRise+vip+.19*T.MathUtils.smoothstep(depth,-.7,-.24)+(room?.club ? .25*T.MathUtils.smoothstep(depth,-.09,.95):0)
  const below=room?.underground&&depth>8.55
  if(!seated){
   if(room?.skyBar&&depth>8.55)p.y=1.61+skyFloor(p.x,p.z)
@@ -4864,7 +5108,13 @@ function movePlayer(dt){
  }
  }
  const roof=venues[4]
- mixDJ(room===roof?T.MathUtils.smoothstep(depth,10,26)*(.22+.43*T.MathUtils.smoothstep(depth,26,42)):0)
+ const tide=venues[6]
+ tide.lower.visible=room===tide&&depth>3
+ tide.skyline.visible=tide.surf.visible=tide.lower.visible
+ if(tide.lower.visible)tideTick(tide,elapsed)
+ animateB1(tide,elapsed,p)
+ const stageGap=Math.hypot(depth-28,tide.z-p.z-7.87)
+ mixDJ(room===tide?.67*(1-T.MathUtils.smoothstep(stageGap,2,22)):room===roof?T.MathUtils.smoothstep(depth,10,26)*(.22+.43*T.MathUtils.smoothstep(depth,26,42)):0)
  roof.horizon.visible=roof.bay.visible=room===roof&&depth>10
  roof.lower.visible=room===roof&&depth>19
  roof.seaMirror.visible=room===roof&&depth>22
@@ -4893,7 +5143,7 @@ function movePlayer(dt){
  pitButton.hidden=!pit
  if(pit)pitButton.textContent='Play '+pit.name+(compact?'':' [P]')
  const inside=room&&depth>0
- const title=room===roof&&inside?(depth<9?'MOON  /  ROOFTOP ↗ BACK RIGHT':depth<25.7?'MOON  /  SKY BAR STAIRS':skyPool(p.x,p.z)?'MOON  /  POOL • EXIT VIA STEPS':'MOON  /  ROOFTOP SKY BAR'):room===yard&&inside?(depth<9?'PALM  /  POOL PARTY ↗ BACK RIGHT':palmPool(p.x,p.z)?'PALM  /  POOL • EXIT VIA STEPS':'PALM  /  BACKYARD POOL CLUB'):room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
+ const title=room===tide&&inside?(depth<9?'TIDE  /  BEACH ↗ BACK RIGHT':'TIDE  /  BEACH CLUB'):room===roof&&inside?(depth<9?'MOON  /  ROOFTOP ↗ BACK RIGHT':depth<25.7?'MOON  /  SKY BAR STAIRS':skyPool(p.x,p.z)?'MOON  /  POOL • EXIT VIA STEPS':'MOON  /  ROOFTOP SKY BAR'):room===yard&&inside?(depth<9?'PALM  /  POOL PARTY ↗ BACK RIGHT':palmPool(p.x,p.z)?'PALM  /  POOL • EXIT VIA STEPS':'PALM  /  BACKYARD POOL CLUB'):room===venues[19]&&inside?'GLOW  /  BAAN MALI ↑ BACK RIGHT':room?.casino&&inside?(below?(depth<16.6?'NOVA  /  CASINO STAIRS':'NOVA  /  CASINO   •   ROUND BAR'):'NOVA  /  CASINO → BACK RIGHT'):room?.velvet&&inside?(below?(depth<16.6?'VELVET  /  B1 STAIRS':'VELVET  /  LIVE STAGE'):'VELVET  /  B1 → BACK RIGHT'):below?(depth<16.6?'WOOD BALL  /  B1 STAIRS':'WOOD BALL  /  UNDERGROUND PARTY'):room?.underground&&inside?'WOOD BALL  /  B1 → BACK RIGHT':inside?room.name+'  /  '+(room.club?'DJ CLUB':room.pool?'SNOOKER LOUNGE':'SPORTS BAR'):''
  if(venueLabel.textContent!==title)venueLabel.textContent=title
  illuminate(p,room,depth)
  updateVotives(p,elapsed)
@@ -4901,6 +5151,17 @@ function movePlayer(dt){
  if(inside){
   activeLight.position.set(room.side*9.3,2.8,room.z+(room.club?Math.cos(elapsed*.93)*.86:0))
   activeLight.color.set(room.club?room.color:0xffcd9b)
+ }
+ if(room===tide&&depth>8){
+  activeLight.position.set(-21.61,1.27,tide.z+.52)
+  activeLight.color.set(0xff7922);activeLight.intensity=9+1.44*Math.sin(elapsed*11)+.87*Math.cos(elapsed*19)
+  downlight.position.set(-32.31,5.31,tide.z-7.8)
+  downlight.target.position.set(-29.7,.5,tide.z-7.82+1.66*Math.sin(elapsed))
+  downlight.color.set(0xffdfa2);downlight.intensity=34
+  signs.forEach((l,i)=>{
+   l.position.set(-5-[16.54,22.5,25.96,26.45][i],3,tide.z-[6.1,-1.66,5.14,9.93][i])
+   l.color.set([0xffb064,0xffcf80,0x12fff1,0xff4636][i]);l.intensity=[14,10,15,14][i]
+  })
  }
  if(room===roof&&depth>8){
   const y=roofY
