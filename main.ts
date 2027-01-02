@@ -5086,7 +5086,7 @@ const readyNPC=Promise.all([...downloads.values(),...streetPhotos]).then(async()
  const mira=await loadCharacterPart('mira',9,linParts)
  pedestrians.push(pedestrian([mira],false,true,false,{...kit[1],id:9}))
  const gltfLoader=new GLTFLoader()
- const glbProfiles=[profile10,profile13,profile14,profile15,profile16]
+ const glbProfiles=[profile10,profile11,profile12,profile13,profile14,profile15,profile16,profile17,profile18]
  function glbPedestrian(profile,gltf){
   const resident=new T.Group()
   resident.name=profile.title
