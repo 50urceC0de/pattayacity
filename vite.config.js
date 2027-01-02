@@ -7,7 +7,7 @@ export default {
     generateBundle(){
       for(const folder of readdirSync('assets')){
         for(const file of readdirSync('assets/'+folder)){
-          if(!file.endsWith('.bin')&&!file.endsWith('.glb'))continue
+          if(!file.endsWith('.bin')&&!file.endsWith('.glb')&&!file.endsWith('.webp')&&!file.endsWith('.mp3'))continue
           const fileName='assets/'+folder+'/'+file
           this.emitFile({type:'asset',fileName,source:readFileSync(fileName)})
         }

@@ -59,6 +59,23 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 #drinks #grab{border-color:#8af4d4;color:#b3ffe7}
 #drinks button:disabled{opacity:.75}
 @media(max-width:780px){#drinks{top:21%}#drinks button{padding:6px 11px;font-size:12px}}
+#djView{top:auto;left:50%;right:auto;bottom:10%;transform:translateX(-50%);min-height:44px;font-weight:700;border-color:#ff62ac;background:#27102def;z-index:5}
+#pitPlay{inset:auto auto 12% 50%;transform:translateX(-50%);color:#ffdc97;border-color:#ffcd6b;font-weight:bold;min-height:44px}
+#casinoUI:not([hidden]){display:grid;place-items:center;position:fixed;inset:0;background:#090514ab;z-index:20}
+#casinoUI section{background:radial-gradient(ellipse at top,#205549,#092421);padding:18px;border:2px solid #deac56;border-radius:24px;text-align:center;width:min(92%,450px);box-shadow:0 12px 80px #000}
+#casinoUI button{position:static;min-height:44px;margin:4px;background:#ffd887;color:#281409;font-weight:800}
+#casinoUI #pitExit{background:#091b1c;color:white}
+#pitName{font: bold 29px Georgia;color:#ffdb98;margin:6px}
+#pitResult{font-size:18px;margin:14px auto}
+#novaReels:not([hidden]){display:flex;justify-content:center;gap:5px;margin:9px auto 0;width:fit-content;background:#1c1320;padding:6px;border-radius:11px;border:2px solid #ddae56;overflow:hidden}
+#novaReels b{border-radius:5px;width:1.35em;font:bold clamp(24px,9vh,48px)/1.2 Georgia;background:linear-gradient(#cda97c,#fffbe8 36%,#fffbe8 64%,#cda97c)}
+@media(max-height:410px){#casinoUI section{padding:8px}#pitResult{margin:6px auto}#pitName{font-size:21px}}
+#spaButton{inset:auto auto 12% 50%;transform:translateX(-50%);min-height:44px;background:#2c2618ef;color:#ffdfa5;border-color:#d9b77f;font-weight:700;white-space:nowrap}
+#spaMenu:not([hidden]){position:fixed;inset:0;z-index:12;background:#20150788;display:grid;place-items:center}
+#spaMenu section{width:min(90%,460px);background:#292918f7;color:#ffeac0;text-align:center;padding:18px;border:1px solid #d3b484;border-radius:16px}
+#spaMenu button{position:static;padding:10px 14px;margin:4px;min-height:42px;color:#34210d;background:#ffdfb3}
+#spaMenu #spaClose{color:white;background:#52452f}
+#spaTitle{font:22px Georgia;margin:4px auto 12px}
 </style>
 <div id="loading" role="status">
  <div><div class="city">PATTAYA CITY</div><strong>SOI 6</strong>
@@ -69,6 +86,7 @@ body.sideways header{left:max(5%,env(safe-area-inset-top))}
 
 <header><small>PATTAYA CITY</small>SOI 6</header><nav aria-label="Game controls">
 
+<button type="button" id="djMusic" hidden>Mute DJ</button>
 <button type="button" id="viewMode" title="Switch camera (V)">First person</button>
 <button type="button" id="fullscreen" aria-label="Enter fullscreen" aria-keyshortcuts="F" title="Fullscreen (F)">
 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
@@ -158,6 +176,16 @@ document.addEventListener('touchend',e=>{
 })()
 </script>
 <div id="drinks" hidden><button id="grab">Pick up</button><button id="cycleDrink" title="Next drink (B)">Next</button><button id="putBack" title="Return drink (R)">Return</button></div>
+<button id="spaButton" hidden>BAAN MALI</button>
+<div id="spaMenu" hidden><section role="dialog" aria-labelledby="spaTitle"><h2 id="spaTitle"></h2>
+<button id="spa0"></button><button id="spa1"></button><button id="spa2"></button><button id="spa3"></button><button id="spa4"></button><button id="spaClose">Close</button></section></div>
+<button hidden id="pitPlay">Play</button>
+<div id="casinoUI" hidden><section role="dialog" aria-label="Casino game">
+<small>N O V A　 ♦　 10 CHIPS PER ROUND</small><h2 id="pitName"></h2><div id="balance"></div>
+<div id="novaReels" hidden><b id="reel0"></b><b id="reel1"></b><b id="reel2"></b></div>
+<div id="pitResult" aria-live="polite"></div><button id="betA"></button><button id="betB"></button>
+<button id="pitExit">Leave</button></section></div>
+<button id="djView" title="DJ view (C)" hidden>DJ view</button>
 <button id="playCue" hidden>Play snooker · P</button>
 <section id="snooker" hidden>
  <div class="scores"><button id="leaveCue">Exit</button><strong id="score"></strong><button id="rack">Re-rack</button></div>
@@ -195,5 +223,5 @@ window.addEventListener('error', function (event) {
   document.body.append(notice)
 })
 </script>
-<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=9331f693"></script></html>
+<script onerror="document.getElementById('stage').textContent='Game download failed';document.getElementById('retry').hidden=false" type="module" src="./street.js?v=4d112986"></script></html>
 
